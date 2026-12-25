@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BatteryStd
@@ -50,6 +51,8 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -638,15 +641,6 @@ fun SettingsScreen(
     var showStepsCalibration by remember { mutableStateOf(false) }
     var dayCycleMode by remember { mutableStateOf(NoopPrefs.dayCycleMode(context)) }
 
-    // Whether the "Advanced" disclosure (experimental probes, diagnostics, raw-sensor export, Trends
-    // report) is expanded. Default FALSE so a first-run user lands on the everyday sections instead of
-    // the full wall of cards (S3); nothing is removed, every section stays one tap away by expanding.
-    // Persisted to the same key the iOS @AppStorage uses ("noop.settingsAdvancedOpen"); SharedPreferences
-    // isn't reactive, so the Switch-style toggle drives a local state that writes straight through.
-    var advancedOpen by remember {
-        mutableStateOf(SettingsDisclosurePrefs.read(NoopPrefs.of(context)))
-    }
-
     // EXPERIMENTAL WHOOP 5/MG protocol probes (off by default). Mirrors the macOS @AppStorage toggle;
     // SharedPreferences isn't reactive, so the Switch drives a local mutableState that the store reads.
     val puffinExperiment = remember { PuffinExperiment.from(context) }
@@ -915,8 +909,10 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) setBackgroundFromUri(uri) }
 
+    val jump = rememberSettingsJump()
     ScreenScaffold(
         title = uiString(R.string.l10n_settings_screen_settings_c7f73bb5),
+        scrollState = jump.scroll,
         subtitle = "Your numbers, your strap, and how NOOP works. All on this phone.",
         // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the static time-of-day sky settles
         // into the theme canvas behind the top of the list, exactly like the liquid Today. This is a long,
@@ -932,29 +928,15 @@ fun SettingsScreen(
         // (SharedPreferences is not observable; `mutate` bumps `rev` after each write).
         @Suppress("UNUSED_VARIABLE") val tick = rev
 
+        SettingsJumpRow(jump)
+
+        SettingsGroupHeader(SettingsGroup.PROFILE, jump)
         // --- Profile photo (optional, on-device) ---
         // Split into its own section ahead of the body-numbers Profile card, mirroring the iOS
         // SettingsView `profilePhotoCard` (person.crop.circle, the offline blurb). A large avatar + a
         // Choose/Change button and, once set, a Remove. Local-only and honest: the picked image is
         // downscaled and kept on this phone, never uploaded. Reads ProfileAvatarStore.hasAvatar
         // (snapshot state) so the controls update the instant a photo is set or cleared.
-        // Day streak (#569): consecutive days with a Charge score, computed on-device from your own
-        // history. Uses NoopCard directly (not SettingsSection) to keep the wiring self-contained.
-        val streaks by vm.streaks.collectAsStateWithLifecycle()
-        NoopCard(tint = Palette.chargeColor) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(uiString(R.string.settings_streak_title), style = NoopType.subhead, color = Palette.textPrimary)
-                Text(
-                    pluralStringResource(R.plurals.settings_streak_run, streaks.current, streaks.current),
-                    style = NoopType.subhead, color = Palette.chargeColor,
-                )
-                Text(
-                    pluralStringResource(R.plurals.settings_streak_longest, streaks.longest, streaks.longest),
-                    style = NoopType.footnote, color = Palette.textSecondary,
-                )
-            }
-        }
-
         SettingsCard(
             icon = Icons.Outlined.AccountCircle,
             title = uiString(R.string.l10n_settings_screen_profile_photo_33f385bb),
@@ -1202,24 +1184,26 @@ fun SettingsScreen(
                         ),
                     )
                 }
-                if (profile.hasCustomHrZones) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = uiString(R.string.l10n_settings_screen_custom_hr_zones_hint_f7fa3bae),
-                        style = NoopType.footnote,
-                        color = Palette.textTertiary,
-                    )
-                    profile.hrZoneThresholds?.forEachIndexed { index, value ->
-                        SettingsRowDivider()
-                        SettingsFormRow(label = uiString(R.string.l10n_settings_screen_zone_starts_a0a60d45, index + 1)) {
-                            StepperField(
-                                value = value.toString(),
-                                unit = "bpm",
-                                accessibility = "Zone ${index + 1} starts at $value bpm",
-                                onMinus = { mutate { profile.stepHrZoneThreshold(index, up = false) } },
-                                onPlus = { mutate { profile.stepHrZoneThreshold(index, up = true) } },
-                            )
-                        }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = uiString(R.string.l10n_settings_screen_custom_hr_zones_hint_f7fa3bae),
+                    style = NoopType.footnote,
+                    color = Palette.textTertiary,
+                )
+                // Always listed. With custom zones off they show the standard zones, dimmed.
+                val zoneStarts = profile.hrZoneThresholds
+                    ?: com.noop.analytics.HrZones.defaultLowerBounds(profile.hrMax.toDouble())
+                zoneStarts.forEachIndexed { index, value ->
+                    SettingsRowDivider()
+                    SettingsFormRow(label = uiString(R.string.l10n_settings_screen_zone_starts_a0a60d45, index + 1)) {
+                        StepperField(
+                            value = value.toString(),
+                            unit = "bpm",
+                            accessibility = "Zone ${index + 1} starts at $value bpm",
+                            enabled = profile.hasCustomHrZones,
+                            onMinus = { mutate { profile.stepHrZoneThreshold(index, up = false) } },
+                            onPlus = { mutate { profile.stepHrZoneThreshold(index, up = true) } },
+                        )
                     }
                 }
                 SettingsRowDivider()
@@ -1325,6 +1309,24 @@ fun SettingsScreen(
             }
         }
 
+        // Day streak (#569): consecutive days with a Charge score, computed on-device from your own
+        // history. Uses NoopCard directly (not SettingsSection) to keep the wiring self-contained.
+        val streaks by vm.streaks.collectAsStateWithLifecycle()
+        NoopCard(tint = Palette.chargeColor) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(uiString(R.string.settings_streak_title), style = NoopType.subhead, color = Palette.textPrimary)
+                Text(
+                    pluralStringResource(R.plurals.settings_streak_run, streaks.current, streaks.current),
+                    style = NoopType.subhead, color = Palette.chargeColor,
+                )
+                Text(
+                    pluralStringResource(R.plurals.settings_streak_longest, streaks.longest, streaks.longest),
+                    style = NoopType.footnote, color = Palette.textSecondary,
+                )
+            }
+        }
+
+        SettingsGroupHeader(SettingsGroup.DISPLAY, jump)
         // --- Units ---
         // Independent body and exercise-distance choices plus temperature/effort overrides. Display-only.
         SettingsCard(
@@ -1868,18 +1870,6 @@ fun SettingsScreen(
             title = uiString(R.string.l10n_settings_screen_bottom_bar_f84098a9),
             blurb = uiString(R.string.l10n_settings_screen_how_the_navigation_bar_looks_f186b099),
         ) {
-            // The Coach tab's master switch. It sits in this section because the tab is where a wearer
-            // meets the feature, but it is NOT tab chrome: switching it off disables the AI itself, takes
-            // the Today launcher card with it, and cancels the daily brief (which otherwise keeps calling
-            // a provider from the background and posting notifications, with no UI attached to reveal that
-            // it is still running). The saved provider key is kept, so this is a flip and not a re-setup.
-            SettingsFormRow(label = uiString(R.string.l10n_settings_screen_ai_coach_130c3eab)) {
-                Switch(
-                    checked = BottomBarStyleStore.coachEnabled,
-                    onCheckedChange = { BottomBarStyleStore.setCoachEnabled(context, it) },
-                )
-            }
-            SettingsRowDivider()
             // #1836: which bottom-bar layout to draw. Default OFF — the shipped reserved slot. The
             // overlay lets a screen's own backdrop show through the bar's glass, which is what it was
             // built for, but it is app-shell layout no test can judge, so it ships switchable.
@@ -1993,7 +1983,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NoopButton(
-                    text = if (BackgroundImageStore.hasImage) "Replace from Photos" else "Choose from Photos",
+                    text = if (BackgroundImageStore.hasImage) "Change photo" else "Choose photo",
                     kind = NoopButtonKind.Secondary,
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -2032,12 +2022,15 @@ fun SettingsScreen(
                         }
                     }
                 }
-                // Master gate + scaling only make sense once an image exists.
+            }
+            // Listed before there is a photo too, dimmed until one is chosen.
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SettingsToggleRow(
                     title = "Show custom background",
                     detail = "Draw your photo behind every tab, replacing the day-cycle sky.",
                     checked = BackgroundImageStore.enabled,
                     onCheckedChange = { BackgroundImageStore.setEnabled(context, it) },
+                    enabled = BackgroundImageStore.hasImage,
                 )
                 // Scaling label ABOVE a full-width segmented control — NOT a SettingsFormRow. In a
                 // label|control row the adaptsToAvailableWidth pill fills the width and starves the label
@@ -2059,8 +2052,11 @@ fun SettingsScreen(
                         onSelect = { BackgroundImageStore.setFillMode(context, it) },
                         // Four segments share the row width equally so the labels can't widen the card.
                         adaptsToAvailableWidth = true,
+                        enabled = { BackgroundImageStore.hasImage },
                     )
                 }
+            }
+            if (BackgroundImageStore.hasImage) {
                 NoopButton(
                     text = "Remove image",
                     kind = NoopButtonKind.Tertiary,
@@ -2094,604 +2090,6 @@ fun SettingsScreen(
             }
         }
 
-        // --- Strap ---
-        SettingsCard(
-            icon = Icons.Filled.Sensors,
-            title = uiString(R.string.l10n_settings_screen_strap_02b88eeb),
-            blurb = "NOOP pairs directly with your WHOOP over Bluetooth: no WHOOP app, no cloud.",
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    StatePill(
-                        title = strapStatusTitle(live.encryptedBond, live.bonded, live.connected),
-                        tone = strapTone(live.encryptedBond, live.bonded, live.connected),
-                        pulsing = live.connected,
-                    )
-                    live.batteryPct?.let { pct ->
-                        StatePill(
-                            title = uiString(
-                                R.string.l10n_settings_screen_battery_pct_roundtoint_e02e2891,
-                                pct.roundToInt(),
-                                if (live.charging == true) " · " + uiString(R.string.l10n_live_screen_charging_5f99fe21) else "",
-                            ),
-                            tone = batteryTone(pct),
-                            showsDot = false,
-                        )
-                    }
-                }
-                Text(
-                    strapStatusDetail(live.encryptedBond, live.bonded, live.connected, live.scanning),
-                    style = NoopType.subhead,
-                    color = Palette.textSecondary,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    NoopButton(
-                        text = if (live.scanning) "Searching…" else "Re-scan",
-                        leadingIcon = Icons.Filled.Refresh,
-                        kind = NoopButtonKind.Primary,
-                        enabled = !live.scanning,
-                        onClick = { requestScan() },
-                    )
-
-                    NoopButton(
-                        text = uiString(R.string.l10n_settings_screen_disconnect_ed28e068),
-                        leadingIcon = Icons.Filled.Cancel,
-                        kind = NoopButtonKind.Secondary,
-                        enabled = live.connected || live.bonded,
-                        onClick = { vm.disconnect() },
-                    )
-                }
-
-                // #2338: the section is shown for a 5/MG too, where it used to be absent entirely. A
-                // second-hand band arrives carrying the previous owner's name, and a section that is not
-                // rendered cannot say why it can do nothing about it.
-                //
-                // The SECTION renders for any connected 5/MG; only the CONTROLS sit behind Test Centre
-                // Connection. Gating the whole thing put it back to invisible on a default install,
-                // which is the state that had this reported as "you cannot change it" rather than "not
-                // supported yet" — the regression this split exists to prevent.
-                //
-                // The controls are gated because opcode 140 has never been confirmed on this family and
-                // the payload shape is mirrored from the 4.0 form rather than observed. Reversible
-                // (rename again), which is what the BLE contract asks, and the read-only check beside it
-                // is how you find out whether the write landed.
-                val fiveMgRenameUnlocked = TestCentre.from(context).active(TestDomain.CONNECTION)
-                if (live.connected && live.whoop5Detected) {
-                    var nameDraft5 by remember(live.advertisingName) { mutableStateOf(live.advertisingName ?: "") }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(uiString(R.string.l10n_settings_screen_strap_name_350de547), style = NoopType.subhead, color = Palette.textPrimary)
-                        Text(
-                            uiString(
-                                if (fiveMgRenameUnlocked) R.string.l10n_settings_screen_experimental_on_a_whoop_5_0_711d5341
-                                else R.string.l10n_settings_screen_renaming_is_not_supported_on_a_02f7af2c,
-                            ),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                        if (fiveMgRenameUnlocked) {
-                            OutlinedTextField(
-                                value = nameDraft5,
-                                onValueChange = { nameDraft5 = it.take(24) },
-                                singleLine = true,
-                                placeholder = { Text(uiString(R.string.l10n_settings_screen_whoop_a3650379), style = NoopType.body, color = Palette.textTertiary) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Palette.textPrimary,
-                                    unfocusedTextColor = Palette.textPrimary,
-                                    focusedBorderColor = Palette.accent,
-                                    unfocusedBorderColor = Palette.hairline,
-                                    cursorColor = Palette.accent,
-                                    focusedContainerColor = Palette.surfaceInset,
-                                    unfocusedContainerColor = Palette.surfaceInset,
-                                ),
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                NoopButton(
-                                    text = uiString(R.string.l10n_settings_screen_rename_d3f4cb89),
-                                    leadingIcon = Icons.Filled.Edit,
-                                    kind = NoopButtonKind.Primary,
-                                    enabled = live.bonded && nameDraft5.isNotBlank(),
-                                    onClick = { vm.ble.renameStrap(nameDraft5) },
-                                )
-                                // Read-only: GET_ADVERTISING_NAME(141), nothing is written. This is how you
-                                // check whether the write above did anything at all.
-                                NoopButton(
-                                    text = uiString(R.string.l10n_settings_screen_check_current_name_read_only_acb2f01a),
-                                    leadingIcon = Icons.Filled.Search,
-                                    kind = NoopButtonKind.Secondary,
-                                    enabled = live.bonded,
-                                    onClick = { vm.ble.probeAdvertisingName() },
-                                )
-                            }
-                            (live.renameStatus ?: advertisingNameProbe)?.let {
-                                Text(it, style = NoopType.footnote, color = Palette.textSecondary)
-                            }
-                        }
-                    }
-                }
-
-                // Rename the strap's BLE advertising name (WHOOP 4.0 only). Writes the name to the strap
-                // firmware (cmd 77); it reboots to apply, so the new name shows on the next connect. Handy
-                // for a second-hand band stuck on the previous owner's name. Reversible.
-                if (live.connected && !live.whoop5Detected) {
-                    var nameDraft by remember(live.advertisingName) { mutableStateOf(live.advertisingName ?: "") }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(uiString(R.string.l10n_settings_screen_strap_name_350de547), style = NoopType.subhead, color = Palette.textPrimary)
-                        Text(
-                            uiString(R.string.l10n_settings_screen_rename_your_strap_s_bluetooth_name_6032668b),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                        OutlinedTextField(
-                            value = nameDraft,
-                            onValueChange = { nameDraft = it.take(24) },
-                            singleLine = true,
-                            placeholder = { Text(uiString(R.string.l10n_settings_screen_whoop_a3650379), style = NoopType.body, color = Palette.textTertiary) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Palette.textPrimary,
-                                unfocusedTextColor = Palette.textPrimary,
-                                focusedBorderColor = Palette.accent,
-                                unfocusedBorderColor = Palette.hairline,
-                                cursorColor = Palette.accent,
-                                focusedContainerColor = Palette.surfaceInset,
-                                unfocusedContainerColor = Palette.surfaceInset,
-                            ),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            NoopButton(
-                                text = uiString(R.string.l10n_settings_screen_rename_d3f4cb89),
-                                leadingIcon = Icons.Filled.Edit,
-                                kind = NoopButtonKind.Primary,
-                                enabled = live.bonded && nameDraft.isNotBlank(),
-                                onClick = { vm.ble.renameStrap(nameDraft) },
-                            )
-                            live.renameStatus?.let {
-                                Text(it, style = NoopType.footnote, color = Palette.textSecondary, modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-
-                // Keep streaming when the app is closed (Android foreground service). On Mac, NOOP
-                // already keeps your strap connected from the menu bar — just close the window.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_keep_connected_in_the_background_44499d45),
-                            style = NoopType.subhead,
-                            color = Palette.textPrimary,
-                        )
-                        Text(
-                            uiString(R.string.l10n_settings_screen_keeps_streaming_from_your_strap_with_d31b4af9),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = backgroundConnection,
-                        onCheckedChange = {
-                            backgroundConnection = it
-                            vm.setBackgroundConnection(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Palette.surfaceBase,
-                            checkedTrackColor = Palette.accent,
-                            uncheckedThumbColor = Palette.textSecondary,
-                            uncheckedTrackColor = Palette.surfaceInset,
-                            uncheckedBorderColor = Palette.hairline,
-                        ),
-                    )
-                }
-
-                // "Faster history sync" (#533, EXPERIMENTAL): asks Android for a shorter GATT connection
-                // interval for the BOUNDED historical-offload burst only. Off by default — BLE behaviour
-                // can't be CI-tested, so this needs real-strap field reports on both the speedup and the
-                // battery cost. The live/overnight stream deliberately never escalates.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.fast_history_sync),
-                            style = NoopType.subhead,
-                            color = Palette.textPrimary,
-                        )
-                        Text(
-                            stringResource(R.string.fast_history_sync_desc),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = fastHistorySync,
-                        onCheckedChange = {
-                            fastHistorySync = it
-                            vm.setFastHistorySync(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Palette.surfaceBase,
-                            checkedTrackColor = Palette.accent,
-                            uncheckedThumbColor = Palette.textSecondary,
-                            uncheckedTrackColor = Palette.surfaceInset,
-                            uncheckedBorderColor = Palette.hairline,
-                        ),
-                    )
-                }
-
-                // "Faster Bluetooth link" (#533, EXPERIMENTAL): the other, orthogonal sync-speed lever —
-                // prefer the LE 2M PHY around the offload. Same bytes in half the airtime, so unlike the
-                // interval lever above it should cost LESS strap radio energy, not more. Separate toggle so
-                // a field report can attribute which lever did what. Off by default: the strap may decline
-                // it, 2M trades range for speed, and BLE behaviour can't be CI-tested. The negotiated PHY
-                // lands in the strap log (onPhyUpdate).
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.fast_link_phy),
-                            style = NoopType.subhead,
-                            color = Palette.textPrimary,
-                        )
-                        Text(
-                            stringResource(R.string.fast_link_phy_desc),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = fastLinkPhy,
-                        onCheckedChange = {
-                            fastLinkPhy = it
-                            vm.setFastLinkPhy(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Palette.surfaceBase,
-                            checkedTrackColor = Palette.accent,
-                            uncheckedThumbColor = Palette.textSecondary,
-                            uncheckedTrackColor = Palette.surfaceInset,
-                            uncheckedBorderColor = Palette.hairline,
-                        ),
-                    )
-                }
-
-                // "Keep NOOP alive overnight" (#386): the battery-optimisation whitelist, as a one-way
-                // PROMPT rather than a setting.
-                //
-                // Shown only where it can actually change the outcome — background connection on, a ROM
-                // known to kill background work, and the exemption not yet granted. The whitelist helps a
-                // little on any phone (it also exempts from Doze deferral), but NOOP already survives the
-                // night wherever the AOSP foreground-service contract is honoured, so on those phones the
-                // row was noise about a permission the user did not need. A Pixel or Samsung never sees it.
-                //
-                // Deliberately NOT a toggle. Android lets an app ASK for this exemption and never hand it
-                // back, so a switch advertised an off direction it could not honour — which is exactly how
-                // it was reported broken, and why replacing it with a "Manage"/"Allow" action then read as
-                // the control having been taken away. A one-way grant gets a one-way control: state the
-                // problem, offer the single action that works, and DISAPPEAR once it is done. Nothing is
-                // ever on screen implying an off that does not exist. Revoking lives where it actually
-                // lives — Android's own battery settings — and the Test Centre reports the exempt state
-                // for anyone diagnosing a lost night.
-                //
-                // POPUP DISCIPLINE is unchanged: the tap fires exactly ONE system dialog, and the OEM
-                // auto-start screen stays a SEPARATE text-link, never chained onto it.
-
-                // Read unconditionally rather than folded into the `if`: `&&` short-circuits, so a
-                // `remember` inside the condition would go uncalled whenever background connection is off
-                // — a composable call in a conditionally-evaluated position, which is how a slot table
-                // gets corrupted once the condition flips. The gate is one string comparison; the work
-                // worth avoiding sits inside the body regardless.
-                val aggressiveVendor = remember { com.noop.ble.BackgroundHealth.isAggressiveVendor() }
-                if (backgroundConnection && aggressiveVendor) {
-                    // Re-read the LIVE exempt state on every ON_RESUME. This is what makes the row vanish
-                    // the moment the user returns from the grant dialog — and reappear if they later
-                    // revoke it in system settings. Reading it plainly in composition wouldn't recompose
-                    // on resume: the row would linger after a successful grant and invite a SECOND,
-                    // duplicate popup, defeating the popup discipline.
-                    val lifecycleOwner = LocalLifecycleOwner.current
-                    var batteryExempt by remember {
-                        mutableStateOf(com.noop.ble.BackgroundHealth.isBatteryExempt(context))
-                    }
-                    DisposableEffect(lifecycleOwner) {
-                        val obs = LifecycleEventObserver { _, event ->
-                            if (event == Lifecycle.Event.ON_RESUME) {
-                                batteryExempt = com.noop.ble.BackgroundHealth.isBatteryExempt(context)
-                            }
-                        }
-                        lifecycleOwner.lifecycle.addObserver(obs)
-                        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-                    }
-                    val oemAutostart = remember { com.noop.ble.BackgroundHealth.oemAutostartIntent(context) }
-
-                    if (!batteryExempt) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    uiString(R.string.l10n_settings_screen_keep_noop_alive_overnight_e43b2fba),
-                                    style = NoopType.subhead,
-                                    color = Palette.textPrimary,
-                                )
-                                // #386: this was a hardcoded literal — and INVISIBLE to the i18n gate,
-                                // whose Android regex only matches a literal directly after `Text(`.
-                                // Inside a `Text(if ...)` expression it slid past, so the whole warning
-                                // shipped English-only while the audit reported clean. Now a resource.
-                                //
-                                // Only the vendor-named variant survives: the row no longer appears on a
-                                // phone that isn't one of these, so the generic "some phones" wording had
-                                // no reachable caller.
-                                Text(
-                                    uiString(
-                                        R.string.keep_alive_needed_vendor,
-                                        android.os.Build.MANUFACTURER,
-                                    ),
-                                    style = NoopType.footnote,
-                                    color = Palette.textTertiary,
-                                )
-                                // A SEPARATE, explicit link to the vendor's auto-start screen, which the
-                                // generic whitelist cannot reach. One extra tap by choice — never
-                                // auto-opened alongside the grant dialog.
-                                if (oemAutostart != null) {
-                                    Text(
-                                        uiString(R.string.l10n_settings_screen_some_phones_also_need_auto_start_79b7147b),
-                                        style = NoopType.footnote,
-                                        color = Palette.accent,
-                                        modifier = Modifier
-                                            .padding(top = 6.dp)
-                                            .clickable { runCatching { context.startActivity(oemAutostart) } },
-                                    )
-                                }
-                            }
-                            // The single action. No second state to render: this row only exists while the
-                            // exemption is missing, so "Allow" is the only thing it can ever say.
-                            Text(
-                                uiString(R.string.l10n_settings_screen_allow_3ad0e369),
-                                style = NoopType.subhead,
-                                color = Palette.accent,
-                                modifier = Modifier
-                                    // A bare Text is ~20dp — under the 48dp minimum, and this is the only
-                                    // way to act on the row, so it has to be padded rather than merely
-                                    // present. `.clickable{}` BEFORE `.padding()`: modifiers apply
-                                    // outside-in, so this puts the padding inside the clickable node and
-                                    // grows the target; the reverse would not.
-                                    .clickable(role = Role.Button) {
-                                        // The whole feature exists for ROMs that strip things, so the
-                                        // fallback is guarded too: if the exemption dialog is missing, try
-                                        // the app-settings page; if that is missing as well, no-op rather
-                                        // than crash (the OEM link above is another path).
-                                        runCatching {
-                                            context.startActivity(com.noop.ble.BackgroundHealth.batteryExemptionIntent(context))
-                                        }.onFailure {
-                                            runCatching {
-                                                context.startActivity(com.noop.ble.BackgroundHealth.appBatterySettingsIntent(context))
-                                            }
-                                        }
-                                    }
-                                    .padding(vertical = 12.dp, horizontal = 8.dp),
-                            )
-                        }
-                    }
-                }
-
-                // Continuous HRV capture: keep the dense beat-to-beat (R-R) stream armed even with no Live
-                // screen open, so the strap banks far more data overnight for better HRV/recovery/sleep.
-                // Honest battery framing — continuous HR streaming uses more battery. Needs background
-                // connection on (there's no background link to stream over otherwise). Default OFF.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_continuous_hrv_capture_1f0805d8),
-                            style = NoopType.subhead,
-                            color = Palette.textPrimary,
-                        )
-                        Text(
-                            uiString(R.string.l10n_settings_screen_keeps_the_detailed_beat_to_beat_87b78edd),
-                            style = NoopType.footnote,
-                            color = Palette.textTertiary,
-                        )
-                    }
-                    Switch(
-                        checked = continuousHrv,
-                        onCheckedChange = {
-                            continuousHrv = it
-                            vm.setContinuousHrv(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Palette.surfaceBase,
-                            checkedTrackColor = Palette.accent,
-                            uncheckedThumbColor = Palette.textSecondary,
-                            uncheckedTrackColor = Palette.surfaceInset,
-                            uncheckedBorderColor = Palette.hairline,
-                        ),
-                    )
-                }
-
-                // Overnight only (#927): window-gate the continuous stream to the nightly quiet-hours
-                // window. Shown only while Continuous HRV capture is on; default OFF so existing users
-                // keep the always-on behaviour with no migration.
-                if (continuousHrv) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                uiString(R.string.l10n_settings_screen_overnight_only_05747985),
-                                style = NoopType.subhead,
-                                color = Palette.textPrimary,
-                            )
-                            Text(
-                                uiString(R.string.l10n_settings_screen_runs_the_continuous_hrv_stream_only_3fed47c5),
-                                style = NoopType.footnote,
-                                color = Palette.textTertiary,
-                            )
-                        }
-                        Switch(
-                            checked = continuousHrvOvernight,
-                            onCheckedChange = {
-                                continuousHrvOvernight = it
-                                vm.setContinuousHrvOvernight(it)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Palette.surfaceBase,
-                                checkedTrackColor = Palette.accent,
-                                uncheckedThumbColor = Palette.textSecondary,
-                                uncheckedTrackColor = Palette.surfaceInset,
-                                uncheckedBorderColor = Palette.hairline,
-                            ),
-                        )
-                    }
-                }
-
-                // HRV window (#141) — grouped with the other HRV settings (#155). Measure nightly HRV over
-                // the whole night (NOOP's long-standing value) or DEEP sleep only (WHOOP-style, reads lower
-                // and more comparable to WHOOP/Polar). Unlike the Effort scale this CHANGES the number, so a
-                // switch forces a re-score + re-baseline.
-                SettingsFormRow(label = uiString(R.string.l10n_settings_screen_hrv_window_e74320b8)) {
-                    SegmentedPillControl(
-                        items = listOf(HrvWindow.WHOLE_NIGHT, HrvWindow.DEEP_SLEEP),
-                        selection = hrvWindow,
-                        // #153: "Night" (not "Whole night") so the two-segment pill reads the same as the iOS
-                        // picker and stays short — keeps the label consistent across platforms.
-                        label = { if (it == HrvWindow.DEEP_SLEEP) "Deep sleep" else "Night" },
-                        onSelect = {
-                            hrvWindow = it
-                            UnitPrefs.setHrvWindow(context, it)
-                            // #201: the new window shifts every night's avgHrv, so the HRV baseline must reflect
-                            // it too — but a plain re-score already achieves that. analyzeRecent re-scores the
-                            // recent ~21 nights' avgHrv under the new window AND re-folds the HRV baseline from
-                            // them in the same pass, and the baseline's 14-night-half-life EWMA is dominated by
-                            // that fresh re-scored tail. So DON'T re-anchor the baseline epoch: doing so would
-                            // drop all history and force a multi-night "calibrating" reset for someone who already
-                            // has plenty of nights (that reset reading as "the setting is broken" was #195). Clear
-                            // the analyze watermark so the re-score runs even though the raw HR fingerprint is
-                            // unchanged. A genuine cold-start user (<4 valid nights) still calibrates honestly.
-                            NoopPrefs.setAnalyzeWatermark(context, "")
-                            vm.syncNow()
-                            Toast.makeText(
-                                context,
-                                "Re-scoring your recent nights over the ${if (it == HrvWindow.DEEP_SLEEP) "deep-sleep" else "whole-night"} window. Charge updates as soon as it's done.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        },
-                    )
-                }
-                Text(
-                    uiString(R.string.l10n_settings_screen_whole_night_is_noop_s_default_fbfff434),
-                    style = NoopType.footnote,
-                    color = Palette.textTertiary,
-                )
-
-                // Diagnostics: export the strap connection log so people can attach it to a bug report.
-                NoopButton(
-                    text = uiString(R.string.l10n_settings_screen_share_strap_log_for_bug_reports_b9802500),
-                    leadingIcon = Icons.Filled.Upload,
-                    kind = NoopButtonKind.Secondary,
-                    fullWidth = true,
-                    enabled = !strapLogBusy,
-                    onClick = {
-                        strapLogBusy = true
-                        scope.launch {
-                            // try/finally: the flag must clear on any exit, not just the happy path (#961 follow-up).
-                            try {
-                                LogExport.shareStrapLog(context, vm.ble.exportLogText())
-                            } finally {
-                                strapLogBusy = false
-                            }
-                        }
-                    },
-                )
-                if (strapLogBusy) {
-                    NoopBusyRow()
-                }
-
-                // "WHOOP 4.0 vs 5.0/MG — what each can read and why" (FI-2 / #490). Shown to BOTH model
-                // owners, so either generation's supported features and protocol differences are clear.
-                val modelComparisonInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidPress(modelComparisonInteraction)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Palette.surfaceInset)
-                        .border(1.dp, Palette.hairline, RoundedCornerShape(10.dp))
-                        .clickable(
-                            interactionSource = modelComparisonInteraction,
-                            indication = null,
-                        ) { showModelComparison = true }
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .semantics { contentDescription = uiString(R.string.l10n_settings_screen_whoop_4_0_versus_5_0_a54c5504) },
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = Palette.accent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(uiString(R.string.l10n_settings_screen_whoop_4_0_vs_5_0_2babb05a), style = NoopType.headline, color = Palette.textPrimary)
-                            Text(
-                                uiString(R.string.l10n_settings_screen_what_each_strap_can_read_and_51e7d3fc),
-                                style = NoopType.footnote,
-                                color = Palette.textSecondary,
-                            )
-                        }
-                        Text("›", style = NoopType.title2, color = Palette.accent)
-                    }
-                }
-            }
-        }
-
-
-        // Lower-frequency sections collapse behind a single default-closed disclosure (S3) so the
-        // screen opens at the everyday handful instead of the full wall of cards. Nothing is removed;
-        // the experimental probes, diagnostics, raw-capture export and Trends report all stay one tap
-        // away. Mirrors the iOS SettingsView "Advanced" disclosure and the Test Centre Advanced group.
-        SettingsDisclosureGroup(
-            title = uiString(R.string.l10n_settings_screen_advanced_4d064726),
-            subtitle = "Experimental probes, diagnostics, raw-sensor export, and the Trends report. Tucked away to keep the everyday screen tidy.",
-            expanded = advancedOpen,
-            onToggle = { advancedOpen = !advancedOpen; SettingsDisclosurePrefs.write(NoopPrefs.of(context), advancedOpen) },
-        ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Metrics.screenRowSpacing)) {
-        SettingsCard(
-            icon = Icons.Filled.CloudSync,
-            title = uiString(R.string.nav_self_hosted_push),
-            blurb = uiString(R.string.push_settings_row_detail),
-        ) {
-            NoopButton(
-                text = uiString(R.string.nav_self_hosted_push),
-                leadingIcon = Icons.Filled.CloudSync,
-                kind = NoopButtonKind.Secondary,
-                fullWidth = true,
-                onClick = onOpenSelfHostedPush,
-            )
-        }
         // --- Experimental · WHOOP 5 / MG --- (hidden when the user is confidently on a 4.0, #22)
         // Developer-only 5/MG controls now live in Test Centre. Keep the implementation below during
         // the compatibility transition, but never render a second copy in everyday Settings.
@@ -3090,14 +2488,890 @@ fun SettingsScreen(
         }
         } // end if (showFiveMGControls)
 
-        // --- Diagnostics (every model) --- the raw-sensor CSV export is split out of the 5/MG card so it
-        // stays available on a WHOOP 4.0 too (#22): a 4.0 owner still needs it to share decoded streams.
+        backupFailure?.let { failure ->
+            BackupFailureDialog(message = failure, onDismiss = { backupFailure = null })
+        }
+
+        oversizeRestore?.let { (pendingUri, pendingMessage) ->
+            AlertDialog(
+                onDismissRequest = { oversizeRestore = null },
+                containerColor = Palette.surfaceOverlay,
+                // The message is the sentence the refusal already carried — reused rather than replaced,
+                // so surfacing the override adds no untranslated copy. Buttons reuse existing keys.
+                text = {
+                    Text(pendingMessage, style = NoopType.subhead, color = Palette.textSecondary)
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        oversizeRestore = null
+                        backupBusy = true
+                        scope.launch {
+                            val again = withContext(Dispatchers.IO) {
+                                DataBackup.importFrom(context, pendingUri, allowOversize = true)
+                            }
+                            backupBusy = false
+                            when (again) {
+                                is DataBackup.ImportResult.NeedsRestart -> Toast.makeText(
+                                    context,
+                                    "Backup imported. Fully close and reopen NOOP for it to take effect.",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                                // Same reason as the first attempt: these carry a next step, and a Toast
+                                // is where a next step goes to be truncated.
+                                is DataBackup.ImportResult.Failed -> backupFailure = again.message
+                                is DataBackup.ImportResult.TooLarge -> backupFailure = again.message
+                            }
+                        }
+                    }) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_restore_3cbe6d6b),
+                            color = Palette.accent,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { oversizeRestore = null }) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_cancel_77dfd213),
+                            color = Palette.textSecondary,
+                        )
+                    }
+                },
+            )
+        }
+
+        // #174: the switch going OFF is the moment to offer the undo. Declining leaves the flags set and
+        // says so — still an improvement on the old behaviour, where the same tap silently left them set
+        // with no indication either way.
+        if (confirmingDeepDataDisable) {
+            AlertDialog(
+                onDismissRequest = { confirmingDeepDataDisable = false },
+                containerColor = Palette.surfaceOverlay,
+                title = {
+                    Text(
+                        uiString(R.string.l10n_settings_screen_r22disable_confirm_title),
+                        style = NoopType.title2,
+                        color = Palette.textPrimary,
+                    )
+                },
+                text = {
+                    Text(
+                        uiString(R.string.l10n_settings_screen_r22disable_confirm_body),
+                        style = NoopType.subhead,
+                        color = Palette.textSecondary,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmingDeepDataDisable = false
+                        vm.ble.disableWhoop5DeepData()
+                    }) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_r22disable_confirm_action),
+                            color = Palette.accent,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmingDeepDataDisable = false }) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_r22disable_confirm_cancel),
+                            color = Palette.textSecondary,
+                        )
+                    }
+                },
+            )
+        }
+
+        if (showRecalibrateConfirm) {
+            AlertDialog(
+                onDismissRequest = { showRecalibrateConfirm = false },
+                containerColor = Palette.surfaceOverlay,
+                title = { Text(uiString(R.string.l10n_settings_screen_recalibrate_your_charge_baseline_018e3846), style = NoopType.title2, color = Palette.textPrimary) },
+                text = {
+                    Text(
+                        uiString(R.string.l10n_settings_screen_this_restarts_the_roughly_4_night_c610a93d),
+                        style = NoopType.subhead,
+                        color = Palette.textSecondary,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            // Re-anchor EVERY baseline that feeds Charge — HRV plus resting HR /
+                            // respiration / skin temp — by writing now-seconds to BOTH shared epoch keys
+                            // (the EXACT same keys the iOS/Mac button + Baselines.foldHistory use), via
+                            // the single cross-platform source of truth. Stored as whole epoch SECONDS in
+                            // a Long (SharedPreferences has no putDouble; the readers do getLong→toDouble),
+                            // matching the "epoch SECONDS" the keys document. No stored day is deleted.
+                            val nowSeconds = System.currentTimeMillis() / 1000L
+                            val editor = NoopPrefs.of(context).edit()
+                            Baselines.recalibrateRecoveryBaselines(editor, nowSeconds)
+                            editor.apply()
+                            showRecalibrateConfirm = false
+                            // Nudge an immediate re-analyze so the change is felt now; the standing
+                            // 15-min analyze loop also re-runs foldHistory regardless. No-ops cleanly
+                            // when the strap isn't connected.
+                            vm.syncNow()
+                            Toast.makeText(
+                                context,
+                                "Charge baseline reset. NOOP will re-learn it from tonight. Your history stays, and it takes a few nights to settle.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        },
+                    ) { Text(uiString(R.string.l10n_settings_screen_recalibrate_aaa989ea), style = NoopType.body, color = Palette.accent) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRecalibrateConfirm = false }) {
+                        Text(uiString(R.string.l10n_settings_screen_cancel_77dfd213), style = NoopType.body, color = Palette.textSecondary)
+                    }
+                },
+            )
+        }
+
+        SettingsGroupHeader(SettingsGroup.STRAP, jump)
+        // --- Strap ---
+        SettingsCard(
+            icon = Icons.Filled.Sensors,
+            title = uiString(R.string.l10n_settings_screen_strap_02b88eeb),
+            blurb = "NOOP pairs directly with your WHOOP over Bluetooth: no WHOOP app, no cloud.",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    StatePill(
+                        title = strapStatusTitle(live.encryptedBond, live.bonded, live.connected),
+                        tone = strapTone(live.encryptedBond, live.bonded, live.connected),
+                        pulsing = live.connected,
+                    )
+                    live.batteryPct?.let { pct ->
+                        StatePill(
+                            title = uiString(
+                                R.string.l10n_settings_screen_battery_pct_roundtoint_e02e2891,
+                                pct.roundToInt(),
+                                if (live.charging == true) " · " + uiString(R.string.l10n_live_screen_charging_5f99fe21) else "",
+                            ),
+                            tone = batteryTone(pct),
+                            showsDot = false,
+                        )
+                    }
+                }
+                Text(
+                    strapStatusDetail(live.encryptedBond, live.bonded, live.connected, live.scanning),
+                    style = NoopType.subhead,
+                    color = Palette.textSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NoopButton(
+                        text = if (live.scanning) "Searching…" else "Re-scan",
+                        leadingIcon = Icons.Filled.Refresh,
+                        kind = NoopButtonKind.Primary,
+                        enabled = !live.scanning,
+                        onClick = { requestScan() },
+                    )
+
+                    NoopButton(
+                        text = uiString(R.string.l10n_settings_screen_disconnect_ed28e068),
+                        leadingIcon = Icons.Filled.Cancel,
+                        kind = NoopButtonKind.Secondary,
+                        enabled = live.connected || live.bonded,
+                        onClick = { vm.disconnect() },
+                    )
+                }
+
+                // #2338: the section is shown for a 5/MG too, where it used to be absent entirely. A
+                // second-hand band arrives carrying the previous owner's name, and a section that is not
+                // rendered cannot say why it can do nothing about it.
+                //
+                // The SECTION renders for any connected 5/MG; only the CONTROLS sit behind Test Centre
+                // Connection. Gating the whole thing put it back to invisible on a default install,
+                // which is the state that had this reported as "you cannot change it" rather than "not
+                // supported yet" — the regression this split exists to prevent.
+                //
+                // The controls are gated because opcode 140 has never been confirmed on this family and
+                // the payload shape is mirrored from the 4.0 form rather than observed. Reversible
+                // (rename again), which is what the BLE contract asks, and the read-only check beside it
+                // is how you find out whether the write landed.
+                val fiveMgRenameUnlocked = TestCentre.from(context).active(TestDomain.CONNECTION)
+                // Off the link, the strap last used decides which of the two forms is listed.
+                val nameFormIs5 = if (live.connected) live.whoop5Detected else showFiveMGControls
+                if (nameFormIs5) {
+                    var nameDraft5 by remember(live.advertisingName) { mutableStateOf(live.advertisingName ?: "") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(uiString(R.string.l10n_settings_screen_strap_name_350de547), style = NoopType.subhead, color = Palette.textPrimary)
+                        Text(
+                            uiString(
+                                if (fiveMgRenameUnlocked) R.string.l10n_settings_screen_experimental_on_a_whoop_5_0_711d5341
+                                else R.string.l10n_settings_screen_renaming_is_not_supported_on_a_02f7af2c,
+                            ),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                        if (fiveMgRenameUnlocked) {
+                            OutlinedTextField(
+                                value = nameDraft5,
+                                onValueChange = { nameDraft5 = it.take(24) },
+                                singleLine = true,
+                                placeholder = { Text(uiString(R.string.l10n_settings_screen_whoop_a3650379), style = NoopType.body, color = Palette.textTertiary) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Palette.textPrimary,
+                                    unfocusedTextColor = Palette.textPrimary,
+                                    focusedBorderColor = Palette.accent,
+                                    unfocusedBorderColor = Palette.hairline,
+                                    cursorColor = Palette.accent,
+                                    focusedContainerColor = Palette.surfaceInset,
+                                    unfocusedContainerColor = Palette.surfaceInset,
+                                ),
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                NoopButton(
+                                    text = uiString(R.string.l10n_settings_screen_rename_d3f4cb89),
+                                    leadingIcon = Icons.Filled.Edit,
+                                    kind = NoopButtonKind.Primary,
+                                    enabled = live.connected && live.bonded && nameDraft5.isNotBlank(),
+                                    onClick = { vm.ble.renameStrap(nameDraft5) },
+                                )
+                                // Read-only: GET_ADVERTISING_NAME(141), nothing is written. This is how you
+                                // check whether the write above did anything at all.
+                                NoopButton(
+                                    text = uiString(R.string.l10n_settings_screen_check_current_name_read_only_acb2f01a),
+                                    leadingIcon = Icons.Filled.Search,
+                                    kind = NoopButtonKind.Secondary,
+                                    enabled = live.connected && live.bonded,
+                                    onClick = { vm.ble.probeAdvertisingName() },
+                                )
+                            }
+                            (live.renameStatus ?: advertisingNameProbe)?.let {
+                                Text(it, style = NoopType.footnote, color = Palette.textSecondary)
+                            }
+                        }
+                    }
+                }
+
+                // Rename the strap's BLE advertising name (WHOOP 4.0 only). Writes the name to the strap
+                // firmware (cmd 77); it reboots to apply, so the new name shows on the next connect. Handy
+                // for a second-hand band stuck on the previous owner's name. Reversible.
+                if (!nameFormIs5) {
+                    var nameDraft by remember(live.advertisingName) { mutableStateOf(live.advertisingName ?: "") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(uiString(R.string.l10n_settings_screen_strap_name_350de547), style = NoopType.subhead, color = Palette.textPrimary)
+                        Text(
+                            uiString(R.string.l10n_settings_screen_rename_your_strap_s_bluetooth_name_6032668b),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                        OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it.take(24) },
+                            singleLine = true,
+                            placeholder = { Text(uiString(R.string.l10n_settings_screen_whoop_a3650379), style = NoopType.body, color = Palette.textTertiary) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Palette.textPrimary,
+                                unfocusedTextColor = Palette.textPrimary,
+                                focusedBorderColor = Palette.accent,
+                                unfocusedBorderColor = Palette.hairline,
+                                cursorColor = Palette.accent,
+                                focusedContainerColor = Palette.surfaceInset,
+                                unfocusedContainerColor = Palette.surfaceInset,
+                            ),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            NoopButton(
+                                text = uiString(R.string.l10n_settings_screen_rename_d3f4cb89),
+                                leadingIcon = Icons.Filled.Edit,
+                                kind = NoopButtonKind.Primary,
+                                enabled = live.connected && live.bonded && nameDraft.isNotBlank(),
+                                onClick = { vm.ble.renameStrap(nameDraft) },
+                            )
+                            live.renameStatus?.let {
+                                Text(it, style = NoopType.footnote, color = Palette.textSecondary, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Keep streaming when the app is closed (Android foreground service). On Mac, NOOP
+                // already keeps your strap connected from the menu bar — just close the window.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_keep_connected_in_the_background_44499d45),
+                            style = NoopType.subhead,
+                            color = Palette.textPrimary,
+                        )
+                        Text(
+                            uiString(R.string.l10n_settings_screen_keeps_streaming_from_your_strap_with_d31b4af9),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = backgroundConnection,
+                        onCheckedChange = {
+                            backgroundConnection = it
+                            vm.setBackgroundConnection(it)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+
+                // "Faster history sync" (#533, EXPERIMENTAL): asks Android for a shorter GATT connection
+                // interval for the BOUNDED historical-offload burst only. Off by default — BLE behaviour
+                // can't be CI-tested, so this needs real-strap field reports on both the speedup and the
+                // battery cost. The live/overnight stream deliberately never escalates.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.fast_history_sync),
+                            style = NoopType.subhead,
+                            color = Palette.textPrimary,
+                        )
+                        Text(
+                            stringResource(R.string.fast_history_sync_desc),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = fastHistorySync,
+                        onCheckedChange = {
+                            fastHistorySync = it
+                            vm.setFastHistorySync(it)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+
+                // "Faster Bluetooth link" (#533, EXPERIMENTAL): the other, orthogonal sync-speed lever —
+                // prefer the LE 2M PHY around the offload. Same bytes in half the airtime, so unlike the
+                // interval lever above it should cost LESS strap radio energy, not more. Separate toggle so
+                // a field report can attribute which lever did what. Off by default: the strap may decline
+                // it, 2M trades range for speed, and BLE behaviour can't be CI-tested. The negotiated PHY
+                // lands in the strap log (onPhyUpdate).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.fast_link_phy),
+                            style = NoopType.subhead,
+                            color = Palette.textPrimary,
+                        )
+                        Text(
+                            stringResource(R.string.fast_link_phy_desc),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = fastLinkPhy,
+                        onCheckedChange = {
+                            fastLinkPhy = it
+                            vm.setFastLinkPhy(it)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+
+                // "Keep NOOP alive overnight" (#386): the battery-optimisation whitelist, as a one-way
+                // PROMPT rather than a setting.
+                //
+                // Shown only where it can actually change the outcome — background connection on, a ROM
+                // known to kill background work, and the exemption not yet granted. The whitelist helps a
+                // little on any phone (it also exempts from Doze deferral), but NOOP already survives the
+                // night wherever the AOSP foreground-service contract is honoured, so on those phones the
+                // row was noise about a permission the user did not need. A Pixel or Samsung never sees it.
+                //
+                // Deliberately NOT a toggle. Android lets an app ASK for this exemption and never hand it
+                // back, so a switch advertised an off direction it could not honour — which is exactly how
+                // it was reported broken, and why replacing it with a "Manage"/"Allow" action then read as
+                // the control having been taken away. A one-way grant gets a one-way control: state the
+                // problem, offer the single action that works, and DISAPPEAR once it is done. Nothing is
+                // ever on screen implying an off that does not exist. Revoking lives where it actually
+                // lives — Android's own battery settings — and the Test Centre reports the exempt state
+                // for anyone diagnosing a lost night.
+                //
+                // POPUP DISCIPLINE is unchanged: the tap fires exactly ONE system dialog, and the OEM
+                // auto-start screen stays a SEPARATE text-link, never chained onto it.
+
+                // Read unconditionally rather than folded into the `if`: `&&` short-circuits, so a
+                // `remember` inside the condition would go uncalled whenever background connection is off
+                // — a composable call in a conditionally-evaluated position, which is how a slot table
+                // gets corrupted once the condition flips. The gate is one string comparison; the work
+                // worth avoiding sits inside the body regardless.
+                val aggressiveVendor = remember { com.noop.ble.BackgroundHealth.isAggressiveVendor() }
+                if (backgroundConnection && aggressiveVendor) {
+                    // Re-read the LIVE exempt state on every ON_RESUME. This is what makes the row vanish
+                    // the moment the user returns from the grant dialog — and reappear if they later
+                    // revoke it in system settings. Reading it plainly in composition wouldn't recompose
+                    // on resume: the row would linger after a successful grant and invite a SECOND,
+                    // duplicate popup, defeating the popup discipline.
+                    val lifecycleOwner = LocalLifecycleOwner.current
+                    var batteryExempt by remember {
+                        mutableStateOf(com.noop.ble.BackgroundHealth.isBatteryExempt(context))
+                    }
+                    DisposableEffect(lifecycleOwner) {
+                        val obs = LifecycleEventObserver { _, event ->
+                            if (event == Lifecycle.Event.ON_RESUME) {
+                                batteryExempt = com.noop.ble.BackgroundHealth.isBatteryExempt(context)
+                            }
+                        }
+                        lifecycleOwner.lifecycle.addObserver(obs)
+                        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                    }
+                    val oemAutostart = remember { com.noop.ble.BackgroundHealth.oemAutostartIntent(context) }
+
+                    if (!batteryExempt) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    uiString(R.string.l10n_settings_screen_keep_noop_alive_overnight_e43b2fba),
+                                    style = NoopType.subhead,
+                                    color = Palette.textPrimary,
+                                )
+                                // #386: this was a hardcoded literal — and INVISIBLE to the i18n gate,
+                                // whose Android regex only matches a literal directly after `Text(`.
+                                // Inside a `Text(if ...)` expression it slid past, so the whole warning
+                                // shipped English-only while the audit reported clean. Now a resource.
+                                //
+                                // Only the vendor-named variant survives: the row no longer appears on a
+                                // phone that isn't one of these, so the generic "some phones" wording had
+                                // no reachable caller.
+                                Text(
+                                    uiString(
+                                        R.string.keep_alive_needed_vendor,
+                                        android.os.Build.MANUFACTURER,
+                                    ),
+                                    style = NoopType.footnote,
+                                    color = Palette.textTertiary,
+                                )
+                                // A SEPARATE, explicit link to the vendor's auto-start screen, which the
+                                // generic whitelist cannot reach. One extra tap by choice — never
+                                // auto-opened alongside the grant dialog.
+                                if (oemAutostart != null) {
+                                    Text(
+                                        uiString(R.string.l10n_settings_screen_some_phones_also_need_auto_start_79b7147b),
+                                        style = NoopType.footnote,
+                                        color = Palette.accent,
+                                        modifier = Modifier
+                                            .padding(top = 6.dp)
+                                            .clickable { runCatching { context.startActivity(oemAutostart) } },
+                                    )
+                                }
+                            }
+                            // The single action. No second state to render: this row only exists while the
+                            // exemption is missing, so "Allow" is the only thing it can ever say.
+                            Text(
+                                uiString(R.string.l10n_settings_screen_allow_3ad0e369),
+                                style = NoopType.subhead,
+                                color = Palette.accent,
+                                modifier = Modifier
+                                    // A bare Text is ~20dp — under the 48dp minimum, and this is the only
+                                    // way to act on the row, so it has to be padded rather than merely
+                                    // present. `.clickable{}` BEFORE `.padding()`: modifiers apply
+                                    // outside-in, so this puts the padding inside the clickable node and
+                                    // grows the target; the reverse would not.
+                                    .clickable(role = Role.Button) {
+                                        // The whole feature exists for ROMs that strip things, so the
+                                        // fallback is guarded too: if the exemption dialog is missing, try
+                                        // the app-settings page; if that is missing as well, no-op rather
+                                        // than crash (the OEM link above is another path).
+                                        runCatching {
+                                            context.startActivity(com.noop.ble.BackgroundHealth.batteryExemptionIntent(context))
+                                        }.onFailure {
+                                            runCatching {
+                                                context.startActivity(com.noop.ble.BackgroundHealth.appBatterySettingsIntent(context))
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 8.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Continuous HRV capture: keep the dense beat-to-beat (R-R) stream armed even with no Live
+                // screen open, so the strap banks far more data overnight for better HRV/recovery/sleep.
+                // Honest battery framing — continuous HR streaming uses more battery. Needs background
+                // connection on (there's no background link to stream over otherwise). Default OFF.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            uiString(R.string.l10n_settings_screen_continuous_hrv_capture_1f0805d8),
+                            style = NoopType.subhead,
+                            color = Palette.textPrimary,
+                        )
+                        Text(
+                            uiString(R.string.l10n_settings_screen_keeps_the_detailed_beat_to_beat_87b78edd),
+                            style = NoopType.footnote,
+                            color = Palette.textTertiary,
+                        )
+                    }
+                    Switch(
+                        checked = continuousHrv,
+                        onCheckedChange = {
+                            continuousHrv = it
+                            vm.setContinuousHrv(it)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Palette.surfaceBase,
+                            checkedTrackColor = Palette.accent,
+                            uncheckedThumbColor = Palette.textSecondary,
+                            uncheckedTrackColor = Palette.surfaceInset,
+                            uncheckedBorderColor = Palette.hairline,
+                        ),
+                    )
+                }
+
+                // Overnight only (#927): window-gate the continuous stream to the nightly quiet-hours
+                // window. Dimmed while Continuous HRV capture is off; default OFF so existing users
+                // keep the always-on behaviour with no migration.
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_overnight_only_05747985),
+                    detail = uiString(R.string.l10n_settings_screen_runs_the_continuous_hrv_stream_only_3fed47c5),
+                    checked = continuousHrvOvernight,
+                    onCheckedChange = {
+                        continuousHrvOvernight = it
+                        vm.setContinuousHrvOvernight(it)
+                    },
+                    enabled = continuousHrv,
+                )
+
+                // Diagnostics: export the strap connection log so people can attach it to a bug report.
+                NoopButton(
+                    text = uiString(R.string.l10n_settings_screen_share_strap_log_for_bug_reports_b9802500),
+                    leadingIcon = Icons.Filled.Upload,
+                    kind = NoopButtonKind.Secondary,
+                    fullWidth = true,
+                    enabled = !strapLogBusy,
+                    onClick = {
+                        strapLogBusy = true
+                        scope.launch {
+                            // try/finally: the flag must clear on any exit, not just the happy path (#961 follow-up).
+                            try {
+                                LogExport.shareStrapLog(context, vm.ble.exportLogText())
+                            } finally {
+                                strapLogBusy = false
+                            }
+                        }
+                    },
+                )
+                if (strapLogBusy) {
+                    NoopBusyRow()
+                }
+
+                // "WHOOP 4.0 vs 5.0/MG — what each can read and why" (FI-2 / #490). Shown to BOTH model
+                // owners, so either generation's supported features and protocol differences are clear.
+                val modelComparisonInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidPress(modelComparisonInteraction)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Palette.surfaceInset)
+                        .border(1.dp, Palette.hairline, RoundedCornerShape(10.dp))
+                        .clickable(
+                            interactionSource = modelComparisonInteraction,
+                            indication = null,
+                        ) { showModelComparison = true }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                        .semantics { contentDescription = uiString(R.string.l10n_settings_screen_whoop_4_0_versus_5_0_a54c5504) },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = Palette.accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(uiString(R.string.l10n_settings_screen_whoop_4_0_vs_5_0_2babb05a), style = NoopType.headline, color = Palette.textPrimary)
+                            Text(
+                                uiString(R.string.l10n_settings_screen_what_each_strap_can_read_and_51e7d3fc),
+                                style = NoopType.footnote,
+                                color = Palette.textSecondary,
+                            )
+                        }
+                        Text("›", style = NoopType.title2, color = Palette.accent)
+                    }
+                }
+            }
+        }
+
+        SettingsGroupHeader(SettingsGroup.HEALTH, jump)
+        // --- Health & wellness (v5 opt-in toggles) ---
         SettingsCard(
             icon = Icons.Filled.Science,
-            title = uiString(R.string.l10n_settings_screen_diagnostics_3af2279f),
-            blurb = "A read-only export of the decoded sensor streams NOOP already stores. Works on any strap. Nothing is written to your device, and nothing is uploaded.",
+            title = uiString(R.string.l10n_settings_screen_health_wellness_93475778),
+            blurb = uiString(R.string.settings_wellness_detail),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_illness_heads_up_97e10035),
+                    detail = "Watches your resting heart rate, HRV and skin temperature for the pattern that often shows up before you feel unwell, and surfaces a gentle heads-up. An observation about your own numbers, not a diagnosis.",
+                    checked = illnessWatch,
+                    onCheckedChange = {
+                        illnessWatch = it
+                        vm.setIllnessWatchEnabled(it)
+                    },
+                )
+                SettingsRowDivider()
+                // #801 — not offered on a male profile (it would just sit at "Learning your pattern"). Hidden
+                // when off for a male profile so it can't be enabled here; still shown when already on so it
+                // can be turned off — mirroring HealthScreen's cycle opt-in gate (cycleOptInApplies). The
+                // sister surfaces (Health opt-in, the card's off-control) were sex-gated in v7.3.2; this
+                // Settings toggle was the one surface that was missed, so a male profile could enable it here.
+                if (cycleTracking || cycleOptInApplies(profile.sex)) {
+                    // #hide-cycle — the master "not for me" opt-out. Offered to eligible profiles (and any
+                    // profile that already has it on) so the card can be hidden entirely by choice, never by
+                    // age. Turning it off hides the card AND stops tracking; it stays reversible right here.
+                    // Twin of the iOS Automations "Show cycle awareness" toggle.
+                    SettingsToggleRow(
+                        title = uiString(R.string.l10n_settings_screen_show_cycle_awareness_59709019),
+                        detail = "Shows the cycle-awareness card on Today and in Health. Turn off to hide it entirely — a private choice, never based on your age. You can turn it back on here any time.",
+                        checked = !cycleHidden,
+                        onCheckedChange = { show ->
+                            cycleHidden = !show
+                            vm.setCycleAwarenessHidden(!show)
+                            if (!show) cycleTracking = false // vm also clears the pref; keep local state in step
+                        },
+                    )
+                    SettingsRowDivider()
+                    SettingsToggleRow(
+                        title = uiString(R.string.l10n_settings_screen_cycle_awareness_ffb94783),
+                        detail = "Reads a coarse menstrual-cycle phase from your nightly skin-temperature shift, on this device only. Awareness only: not contraception, not a fertility predictor, not a medical service.",
+                        checked = cycleTracking,
+                        onCheckedChange = {
+                            cycleTracking = it
+                            vm.setCycleTrackingEnabled(it)
+                        },
+                        enabled = !cycleHidden,
+                    )
+                    SettingsRowDivider()
+                }
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_hydration_tracking_579a2b32),
+                    detail = "Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On this phone only. Nothing is synced.",
+                    checked = hydrationTracking,
+                    onCheckedChange = {
+                        hydrationTracking = it
+                        NoopPrefs.setHydrationTracking(context, it)
+                    },
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_journal_reminder_journal_reminder_0fdc0d9c),
+                    detail = uiString(R.string.l10n_journal_reminder_show_a_today_card_reminding_you_to_log_your_journal_8228bc77),
+                    checked = journalReminder,
+                    onCheckedChange = {
+                        journalReminder = it
+                        NoopPrefs.setJournalReminderEnabled(context, it)
+                    },
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_stress_check_ins_haptic_bf2746ba),
+                    detail = "Lets NOOP notice a fresh HRV dip while you're still and offer a minute to breathe. \"Stress\" here is an autonomic proxy from your own baseline, never a diagnosis. The strap gives one light confirming buzz; no push notification.",
+                    checked = stressCheckIn,
+                    onCheckedChange = {
+                        stressCheckIn = it
+                        BiofeedbackPrefs.setCheckInEnabled(context, it)
+                        // Turning the master off also disarms the auto-nudge sub-toggle so it can't fire.
+                        if (!it) { stressAutoNudge = false; BiofeedbackPrefs.setAutoNudge(context, false) }
+                    },
+                )
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_offer_a_breath_automatically_6c709dee),
+                    detail = "When a dip is detected, surface the check-in card on its own (rate-limited, quiet-hours aware). Off keeps it manual.",
+                    checked = stressAutoNudge,
+                    onCheckedChange = {
+                        stressAutoNudge = it
+                        BiofeedbackPrefs.setAutoNudge(context, it)
+                    },
+                    enabled = stressCheckIn,
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_rhythm_experimental_12d357da),
+                    detail = "An experimental picture of your beat-to-beat timing: a Poincaré scatter and plain regularity stats from quiet resting windows. Not an ECG and not a diagnosis; you'll read a short disclaimer and accept before it turns on.",
+                    checked = rhythmEnabled,
+                    onCheckedChange = {
+                        // Enabling here just un-gates the experimental item; the screen itself still shows
+                        // its consent clickwrap on first open (and re-prompts on a version bump). Disabling
+                        // clears the flag so the screen returns to its gate.
+                        rhythmEnabled = it
+                        if (it) {
+                            NoopPrefs.of(context).edit().putBoolean(RhythmConsent.KEY_ENABLED, true).apply()
+                        } else {
+                            NoopPrefs.of(context).edit().putBoolean(RhythmConsent.KEY_ENABLED, false).apply()
+                        }
+                    },
+                )
+            }
+        }
+
+        // --- Workouts ---
+        SettingsCard(
+            icon = Icons.Filled.FitnessCenter,
+            title = uiString(R.string.nav_workouts),
+            blurb = uiString(R.string.settings_workouts_detail),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_auto_detect_workouts_bed4cf2a),
+                    detail = "After a sync, NOOP looks over your recent heart rate for a sustained, raised stretch that looks like exercise and offers to save it. It only ever suggests. Nothing is saved until you tap Save, and you can dismiss any suggestion. Turning this off stops future suggestions; workouts already in your history remain. Deliberately conservative, so the odd workout may be missed. On this phone only.",
+                    checked = autoDetectWorkouts,
+                    onCheckedChange = {
+                        autoDetectWorkouts = it
+                        NoopPrefs.setAutoDetectWorkouts(context, it)
+                    },
+                )
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_keep_screen_on_during_a_workout_42d27284),
+                    detail = "Holds the screen awake while you're recording a workout, so your live heart rate stays visible without the phone dimming. Only applies during a recording. The screen sleeps normally the rest of the time. Leaving it on does use a bit more battery, and means your unlocked screen stays visible for the whole workout, so flip it off if that's a concern.",
+                    checked = workoutKeepScreenOn,
+                    onCheckedChange = {
+                        workoutKeepScreenOn = it
+                        NoopPrefs.of(context).edit().putBoolean("workoutKeepScreenOn", it).apply()
+                    },
+                )
+                SettingsRowDivider()
+                // BETA, default ON: the flag gates the Today entry so anyone can wave the beta away here.
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_live_sessions_beta_2ca3a97f),
+                    detail = "Silence-first strap coaching during workouts.",
+                    checked = liveSessionsBeta,
+                    onCheckedChange = {
+                        liveSessionsBeta = it
+                        LiveSessionPrefs.setEnabled(context, it)
+                    },
+                )
+            }
+        }
+
+        // --- AI Coach ---
+        SettingsCard(
+            icon = Icons.Filled.AutoAwesome,
+            title = uiString(R.string.l10n_settings_screen_ai_coach_130c3eab),
+            blurb = uiString(R.string.settings_coach_detail),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Coach's master switch. Off disables the AI itself, takes the Today launcher card with it, and
+                // cancels the daily brief (which otherwise keeps calling a provider from the background). The
+                // saved provider key is kept, so this is a flip and not a re-setup.
+                SettingsFormRow(label = uiString(R.string.l10n_settings_screen_ai_coach_130c3eab)) {
+                    Switch(
+                        checked = BottomBarStyleStore.coachEnabled,
+                        onCheckedChange = { BottomBarStyleStore.setCoachEnabled(context, it) },
+                    )
+                }
+                SettingsRowDivider()
+                SettingsToggleRow(
+                    title = uiString(R.string.l10n_settings_screen_share_on_device_signals_with_the_b3fd747e),
+                    detail = "When the opt-in Coach is set up with your own key, also include a short summary of your strongest on-device patterns and Lab Book markers in its context. Summary only; no raw data leaves your phone. Requires the Coach's own data consent first.",
+                    checked = coachSignals,
+                    onCheckedChange = {
+                        coachSignals = it
+                        NoopPrefs.setCoachSignals(context, it)
+                    },
+                )
+            }
+        }
+
+        // --- How scores are calculated ---
+        // These change the numbers, so they are not in with the Diagnostics export, where they used to be.
+        SettingsCard(
+            icon = Icons.Filled.Tune,
+            title = uiString(R.string.settings_calculation_title),
+            blurb = uiString(R.string.settings_calculation_detail),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // HRV window (#141) — grouped with the other HRV settings (#155). Measure nightly HRV over
+                // the whole night (NOOP's long-standing value) or DEEP sleep only (WHOOP-style, reads lower
+                // and more comparable to WHOOP/Polar). Unlike the Effort scale this CHANGES the number, so a
+                // switch forces a re-score + re-baseline.
+                SettingsFormRow(label = uiString(R.string.l10n_settings_screen_hrv_window_e74320b8)) {
+                    SegmentedPillControl(
+                        items = listOf(HrvWindow.WHOLE_NIGHT, HrvWindow.DEEP_SLEEP),
+                        selection = hrvWindow,
+                        // #153: "Night" (not "Whole night") so the two-segment pill reads the same as the iOS
+                        // picker and stays short — keeps the label consistent across platforms.
+                        label = { if (it == HrvWindow.DEEP_SLEEP) "Deep sleep" else "Night" },
+                        onSelect = {
+                            hrvWindow = it
+                            UnitPrefs.setHrvWindow(context, it)
+                            // #201: the new window shifts every night's avgHrv, so the HRV baseline must reflect
+                            // it too — but a plain re-score already achieves that. analyzeRecent re-scores the
+                            // recent ~21 nights' avgHrv under the new window AND re-folds the HRV baseline from
+                            // them in the same pass, and the baseline's 14-night-half-life EWMA is dominated by
+                            // that fresh re-scored tail. So DON'T re-anchor the baseline epoch: doing so would
+                            // drop all history and force a multi-night "calibrating" reset for someone who already
+                            // has plenty of nights (that reset reading as "the setting is broken" was #195). Clear
+                            // the analyze watermark so the re-score runs even though the raw HR fingerprint is
+                            // unchanged. A genuine cold-start user (<4 valid nights) still calibrates honestly.
+                            NoopPrefs.setAnalyzeWatermark(context, "")
+                            vm.syncNow()
+                            Toast.makeText(
+                                context,
+                                "Re-scoring your recent nights over the ${if (it == HrvWindow.DEEP_SLEEP) "deep-sleep" else "whole-night"} window. Charge updates as soon as it's done.",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        },
+                    )
+                }
+                Text(
+                    uiString(R.string.l10n_settings_screen_whole_night_is_noop_s_default_fbfff434),
+                    style = NoopType.footnote,
+                    color = Palette.textTertiary,
+                )
+
+                SettingsRowDivider()
+
                 // --- Sleep staging (V2) — the DEFAULT engine after the 44-subject benchmark; toggle off to
                 //     fall back to V1. Every model. (V7 Pillar 3b) ---
                 Row(
@@ -3264,223 +3538,7 @@ fun SettingsScreen(
                     style = NoopType.caption,
                     color = Palette.textTertiary,
                 )
-
-                // Diagnostics: dump the decoded per-sample sensor streams (last 24h) to one long-format
-                // CSV so power users / external devs can prototype sleep/activity/VBT algorithms on real
-                // data without a BLE stream (#308/#276/#322). On-device only; plain text, no BLE hex.
-                NoopButton(
-                    text = uiString(R.string.l10n_settings_screen_export_raw_sensor_data_csv_a171b81e),
-                    leadingIcon = Icons.Filled.Upload,
-                    kind = NoopButtonKind.Secondary,
-                    fullWidth = true,
-                    onClick = { scope.launch { RawSensorExport.export(context, vm.repo, vm.activeStrapId) } },
-                )
-                Text(
-                    uiString(R.string.l10n_settings_screen_saves_the_last_24h_of_decoded_f7026f47),
-                    style = NoopType.caption,
-                    color = Palette.textTertiary,
-                )
-
-                // Haptic clock (#460): buzz the current time on the strap as a sequence of buzzes. No-ops
-                // safely when disconnected, so it stays enabled regardless of connection (matches the
-                // "Share strap log" row above, which also doesn't gate on a live strap). 12/24h follows the
-                // phone's own clock setting.
-                NoopButton(
-                    text = uiString(R.string.l10n_settings_screen_buzz_the_time_on_your_strap_06fc879d),
-                    leadingIcon = Icons.Filled.Vibration,
-                    kind = NoopButtonKind.Secondary,
-                    fullWidth = true,
-                    onClick = {
-                        // #1821: buzzTimeNow's doc asked for "a Settings toggle" to supply this.
-                        // Now there is one, so the pulses read the clock the user chose.
-                        vm.ble.buzzTimeNow(is24h = ClockPrefs.uses24Hour(context))
-                    },
-                )
-                Text(
-                    uiString(R.string.l10n_settings_screen_feel_the_current_time_as_a_8ca41db1),
-                    style = NoopType.caption,
-                    color = Palette.textTertiary,
-                )
             }
-        }
-
-        // --- Trends report (#436) — shareable offline PDF over a date range. Self-contained
-        // card (its own NoopCard + range picker + CTA), so it drops in without a SettingsSection wrapper.
-        TrendsReportExportSection(vm)
-        } // end Advanced disclosure content Column
-        } // end SettingsDisclosureGroup("Advanced")
-
-        // --- Health & wellness (v5 opt-in toggles) ---
-        SettingsCard(
-            icon = Icons.Filled.Science,
-            title = uiString(R.string.l10n_settings_screen_health_wellness_93475778),
-            blurb = "Optional, on-device wellness signals. Each is off by default, computed only on this phone from data you already have, and never a medical diagnosis.",
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_illness_heads_up_97e10035),
-                    detail = "Watches your resting heart rate, HRV and skin temperature for the pattern that often shows up before you feel unwell, and surfaces a gentle heads-up. An observation about your own numbers, not a diagnosis.",
-                    checked = illnessWatch,
-                    onCheckedChange = {
-                        illnessWatch = it
-                        vm.setIllnessWatchEnabled(it)
-                    },
-                )
-                SettingsRowDivider()
-                // #801 — not offered on a male profile (it would just sit at "Learning your pattern"). Hidden
-                // when off for a male profile so it can't be enabled here; still shown when already on so it
-                // can be turned off — mirroring HealthScreen's cycle opt-in gate (cycleOptInApplies). The
-                // sister surfaces (Health opt-in, the card's off-control) were sex-gated in v7.3.2; this
-                // Settings toggle was the one surface that was missed, so a male profile could enable it here.
-                if (cycleTracking || cycleOptInApplies(profile.sex)) {
-                    // #hide-cycle — the master "not for me" opt-out. Offered to eligible profiles (and any
-                    // profile that already has it on) so the card can be hidden entirely by choice, never by
-                    // age. Turning it off hides the card AND stops tracking; it stays reversible right here.
-                    // Twin of the iOS Automations "Show cycle awareness" toggle.
-                    SettingsToggleRow(
-                        title = uiString(R.string.l10n_settings_screen_show_cycle_awareness_59709019),
-                        detail = "Shows the cycle-awareness card on Today and in Health. Turn off to hide it entirely — a private choice, never based on your age. You can turn it back on here any time.",
-                        checked = !cycleHidden,
-                        onCheckedChange = { show ->
-                            cycleHidden = !show
-                            vm.setCycleAwarenessHidden(!show)
-                            if (!show) cycleTracking = false // vm also clears the pref; keep local state in step
-                        },
-                    )
-                    SettingsRowDivider()
-                    if (!cycleHidden) {
-                        SettingsToggleRow(
-                            title = uiString(R.string.l10n_settings_screen_cycle_awareness_ffb94783),
-                            detail = "Reads a coarse menstrual-cycle phase from your nightly skin-temperature shift, on this device only. Awareness only: not contraception, not a fertility predictor, not a medical service.",
-                            checked = cycleTracking,
-                            onCheckedChange = {
-                                cycleTracking = it
-                                vm.setCycleTrackingEnabled(it)
-                            },
-                        )
-                        SettingsRowDivider()
-                    }
-                }
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_hydration_tracking_579a2b32),
-                    detail = "Adds a simple fluid log with a daily goal that adjusts to your effort. Tap to add a sip, cup or bottle and watch a progress ring fill. On this phone only. Nothing is synced.",
-                    checked = hydrationTracking,
-                    onCheckedChange = {
-                        hydrationTracking = it
-                        NoopPrefs.setHydrationTracking(context, it)
-                    },
-                )
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_auto_detect_workouts_bed4cf2a),
-                    detail = "After a sync, NOOP looks over your recent heart rate for a sustained, raised stretch that looks like exercise and offers to save it. It only ever suggests. Nothing is saved until you tap Save, and you can dismiss any suggestion. Turning this off stops future suggestions; workouts already in your history remain. Deliberately conservative, so the odd workout may be missed. On this phone only.",
-                    checked = autoDetectWorkouts,
-                    onCheckedChange = {
-                        autoDetectWorkouts = it
-                        NoopPrefs.setAutoDetectWorkouts(context, it)
-                    },
-                )
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_journal_reminder_journal_reminder_0fdc0d9c),
-                    detail = uiString(R.string.l10n_journal_reminder_show_a_today_card_reminding_you_to_log_your_journal_8228bc77),
-                    checked = journalReminder,
-                    onCheckedChange = {
-                        journalReminder = it
-                        NoopPrefs.setJournalReminderEnabled(context, it)
-                    },
-                )
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_keep_screen_on_during_a_workout_42d27284),
-                    detail = "Holds the screen awake while you're recording a workout, so your live heart rate stays visible without the phone dimming. Only applies during a recording. The screen sleeps normally the rest of the time. Leaving it on does use a bit more battery, and means your unlocked screen stays visible for the whole workout, so flip it off if that's a concern.",
-                    checked = workoutKeepScreenOn,
-                    onCheckedChange = {
-                        workoutKeepScreenOn = it
-                        NoopPrefs.of(context).edit().putBoolean("workoutKeepScreenOn", it).apply()
-                    },
-                )
-                SettingsRowDivider()
-                // BETA + default ON (the one exception to this section's off-by-default rule): the flag
-                // gates the Today entry so anyone can wave the beta away here with one flip.
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_live_sessions_beta_2ca3a97f),
-                    detail = "Silence-first strap coaching during workouts.",
-                    checked = liveSessionsBeta,
-                    onCheckedChange = {
-                        liveSessionsBeta = it
-                        LiveSessionPrefs.setEnabled(context, it)
-                    },
-                )
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_stress_check_ins_haptic_bf2746ba),
-                    detail = "Lets NOOP notice a fresh HRV dip while you're still and offer a minute to breathe. \"Stress\" here is an autonomic proxy from your own baseline, never a diagnosis. The strap gives one light confirming buzz; no push notification.",
-                    checked = stressCheckIn,
-                    onCheckedChange = {
-                        stressCheckIn = it
-                        BiofeedbackPrefs.setCheckInEnabled(context, it)
-                        // Turning the master off also disarms the auto-nudge sub-toggle so it can't fire.
-                        if (!it) { stressAutoNudge = false; BiofeedbackPrefs.setAutoNudge(context, false) }
-                    },
-                )
-                if (stressCheckIn) {
-                    SettingsToggleRow(
-                        title = uiString(R.string.l10n_settings_screen_offer_a_breath_automatically_6c709dee),
-                        detail = "When a dip is detected, surface the check-in card on its own (rate-limited, quiet-hours aware). Off keeps it manual.",
-                        checked = stressAutoNudge,
-                        onCheckedChange = {
-                            stressAutoNudge = it
-                            BiofeedbackPrefs.setAutoNudge(context, it)
-                        },
-                    )
-                }
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_rhythm_experimental_12d357da),
-                    detail = "An experimental picture of your beat-to-beat timing: a Poincaré scatter and plain regularity stats from quiet resting windows. Not an ECG and not a diagnosis; you'll read a short disclaimer and accept before it turns on.",
-                    checked = rhythmEnabled,
-                    onCheckedChange = {
-                        // Enabling here just un-gates the experimental item; the screen itself still shows
-                        // its consent clickwrap on first open (and re-prompts on a version bump). Disabling
-                        // clears the flag so the screen returns to its gate.
-                        rhythmEnabled = it
-                        if (it) {
-                            NoopPrefs.of(context).edit().putBoolean(RhythmConsent.KEY_ENABLED, true).apply()
-                        } else {
-                            NoopPrefs.of(context).edit().putBoolean(RhythmConsent.KEY_ENABLED, false).apply()
-                        }
-                    },
-                )
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_share_on_device_signals_with_the_b3fd747e),
-                    detail = "When the opt-in Coach is set up with your own key, also include a short summary of your strongest on-device patterns and Lab Book markers in its context. Summary only; no raw data leaves your phone. Requires the Coach's own data consent first.",
-                    checked = coachSignals,
-                    onCheckedChange = {
-                        coachSignals = it
-                        NoopPrefs.setCoachSignals(context, it)
-                    },
-                )
-            }
-        }
-
-        // --- Test Centre (the diagnostic home, #507/#509) ---
-        // A nav row into the Test Centre: the single home for the diagnostic, log and test controls (spec
-        // section 7). The strap log, recalibrate, scheduled export and experimental toggles also live there
-        // on the same bindings, so this is a faster door to the full set without growing this screen.
-        SettingsCard(
-            icon = Icons.Filled.BugReport,
-            title = uiString(R.string.l10n_settings_screen_test_centre_37b36828),
-            blurb = "Turn on a test for the thing that's wrong, wear the strap, then tap Report. Your strap log, recalibrate, scheduled export and experimental probes all live here too.",
-        ) {
-            NoopButton(
-                text = uiString(R.string.l10n_settings_screen_open_test_centre_a7fbe4e9),
-                leadingIcon = Icons.Filled.BugReport,
-                kind = NoopButtonKind.Secondary,
-                fullWidth = true,
-                onClick = onOpenTestCentre,
-            )
         }
 
         // --- Charge (Recovery) advanced ---
@@ -3515,165 +3573,20 @@ fun SettingsScreen(
             }
         }
 
-        backupFailure?.let { failure ->
-            BackupFailureDialog(message = failure, onDismiss = { backupFailure = null })
-        }
-
-        oversizeRestore?.let { (pendingUri, pendingMessage) ->
-            AlertDialog(
-                onDismissRequest = { oversizeRestore = null },
-                containerColor = Palette.surfaceOverlay,
-                // The message is the sentence the refusal already carried — reused rather than replaced,
-                // so surfacing the override adds no untranslated copy. Buttons reuse existing keys.
-                text = {
-                    Text(pendingMessage, style = NoopType.subhead, color = Palette.textSecondary)
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        oversizeRestore = null
-                        backupBusy = true
-                        scope.launch {
-                            val again = withContext(Dispatchers.IO) {
-                                DataBackup.importFrom(context, pendingUri, allowOversize = true)
-                            }
-                            backupBusy = false
-                            when (again) {
-                                is DataBackup.ImportResult.NeedsRestart -> Toast.makeText(
-                                    context,
-                                    "Backup imported. Fully close and reopen NOOP for it to take effect.",
-                                    Toast.LENGTH_LONG,
-                                ).show()
-                                // Same reason as the first attempt: these carry a next step, and a Toast
-                                // is where a next step goes to be truncated.
-                                is DataBackup.ImportResult.Failed -> backupFailure = again.message
-                                is DataBackup.ImportResult.TooLarge -> backupFailure = again.message
-                            }
-                        }
-                    }) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_restore_3cbe6d6b),
-                            color = Palette.accent,
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { oversizeRestore = null }) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_cancel_77dfd213),
-                            color = Palette.textSecondary,
-                        )
-                    }
-                },
-            )
-        }
-
-        // #174: the switch going OFF is the moment to offer the undo. Declining leaves the flags set and
-        // says so — still an improvement on the old behaviour, where the same tap silently left them set
-        // with no indication either way.
-        if (confirmingDeepDataDisable) {
-            AlertDialog(
-                onDismissRequest = { confirmingDeepDataDisable = false },
-                containerColor = Palette.surfaceOverlay,
-                title = {
-                    Text(
-                        uiString(R.string.l10n_settings_screen_r22disable_confirm_title),
-                        style = NoopType.title2,
-                        color = Palette.textPrimary,
-                    )
-                },
-                text = {
-                    Text(
-                        uiString(R.string.l10n_settings_screen_r22disable_confirm_body),
-                        style = NoopType.subhead,
-                        color = Palette.textSecondary,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        confirmingDeepDataDisable = false
-                        vm.ble.disableWhoop5DeepData()
-                    }) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_r22disable_confirm_action),
-                            color = Palette.accent,
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmingDeepDataDisable = false }) {
-                        Text(
-                            uiString(R.string.l10n_settings_screen_r22disable_confirm_cancel),
-                            color = Palette.textSecondary,
-                        )
-                    }
-                },
-            )
-        }
-
-        if (showRecalibrateConfirm) {
-            AlertDialog(
-                onDismissRequest = { showRecalibrateConfirm = false },
-                containerColor = Palette.surfaceOverlay,
-                title = { Text(uiString(R.string.l10n_settings_screen_recalibrate_your_charge_baseline_018e3846), style = NoopType.title2, color = Palette.textPrimary) },
-                text = {
-                    Text(
-                        uiString(R.string.l10n_settings_screen_this_restarts_the_roughly_4_night_c610a93d),
-                        style = NoopType.subhead,
-                        color = Palette.textSecondary,
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            // Re-anchor EVERY baseline that feeds Charge — HRV plus resting HR /
-                            // respiration / skin temp — by writing now-seconds to BOTH shared epoch keys
-                            // (the EXACT same keys the iOS/Mac button + Baselines.foldHistory use), via
-                            // the single cross-platform source of truth. Stored as whole epoch SECONDS in
-                            // a Long (SharedPreferences has no putDouble; the readers do getLong→toDouble),
-                            // matching the "epoch SECONDS" the keys document. No stored day is deleted.
-                            val nowSeconds = System.currentTimeMillis() / 1000L
-                            val editor = NoopPrefs.of(context).edit()
-                            Baselines.recalibrateRecoveryBaselines(editor, nowSeconds)
-                            editor.apply()
-                            showRecalibrateConfirm = false
-                            // Nudge an immediate re-analyze so the change is felt now; the standing
-                            // 15-min analyze loop also re-runs foldHistory regardless. No-ops cleanly
-                            // when the strap isn't connected.
-                            vm.syncNow()
-                            Toast.makeText(
-                                context,
-                                "Charge baseline reset. NOOP will re-learn it from tonight. Your history stays, and it takes a few nights to settle.",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        },
-                    ) { Text(uiString(R.string.l10n_settings_screen_recalibrate_aaa989ea), style = NoopType.body, color = Palette.accent) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRecalibrateConfirm = false }) {
-                        Text(uiString(R.string.l10n_settings_screen_cancel_77dfd213), style = NoopType.body, color = Palette.textSecondary)
-                    }
-                },
-            )
-        }
-
+        SettingsGroupHeader(SettingsGroup.DATA, jump)
         SettingsCard(
             icon = Icons.Filled.Storage,
             title = uiString(R.string.l10n_settings_screen_backup_restore_a1616284),
             blurb = "Move all your NOOP data to another phone. Export saves everything (history, sleeps, workouts, settings) to a single file you can copy across; import replaces this phone's data with a backup.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Three equal-width buttons share the row (each takes a third via weight) — mirrors the
-                // iOS Backup card's three fullWidth NoopButtonStyle buttons. The busy spinner sits BELOW
-                // the row (not inside it) so it never steals a button's share of the width.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                // One per line: side by side, all three labels were cut off on a phone.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     NoopButton(
                         text = uiString(R.string.l10n_settings_screen_export_0a116345),
                         kind = NoopButtonKind.Primary,
                         enabled = !backupBusy,
-                        modifier = Modifier.weight(1f),
+                        fullWidth = true,
                         onClick = {
                             backupBusy = true
                             exportLauncher.launch("noop-backup-${java.time.LocalDate.now()}.noopbak")
@@ -3684,7 +3597,7 @@ fun SettingsScreen(
                         text = uiString(R.string.l10n_settings_screen_import_4834caf8),
                         kind = NoopButtonKind.Secondary,
                         enabled = !backupBusy,
-                        modifier = Modifier.weight(1f),
+                        fullWidth = true,
                         onClick = {
                             backupBusy = true
                             importLauncher.launch(arrayOf("*/*"))
@@ -3695,7 +3608,7 @@ fun SettingsScreen(
                         text = uiString(R.string.l10n_settings_screen_export_csv_6bce63a3),
                         kind = NoopButtonKind.Secondary,
                         enabled = !backupBusy,
-                        modifier = Modifier.weight(1f),
+                        fullWidth = true,
                         onClick = {
                             backupBusy = true
                             csvExportLauncher.launch("noop-export-${java.time.LocalDate.now()}.zip")
@@ -3754,6 +3667,91 @@ fun SettingsScreen(
                 fullWidth = true,
                 onClick = onOpenBackupSync,
             )
+        }
+
+        // --- Self-hosted push ---
+        SettingsCard(
+            icon = Icons.Filled.CloudSync,
+            title = uiString(R.string.nav_self_hosted_push),
+            blurb = uiString(R.string.push_settings_row_detail),
+        ) {
+            NoopButton(
+                text = uiString(R.string.nav_self_hosted_push),
+                leadingIcon = Icons.Filled.CloudSync,
+                kind = NoopButtonKind.Secondary,
+                fullWidth = true,
+                onClick = onOpenSelfHostedPush,
+            )
+        }
+
+        // --- Trends report (#436) — shareable offline PDF over a date range. Self-contained
+        // card (its own NoopCard + range picker + CTA), so it drops in without a SettingsSection wrapper.
+        TrendsReportExportSection(vm)
+
+        SettingsGroupHeader(SettingsGroup.HELP, jump)
+        // --- Test Centre (the diagnostic home, #507/#509) ---
+        // A nav row into the Test Centre: the single home for the diagnostic, log and test controls (spec
+        // section 7). The strap log, recalibrate, scheduled export and experimental toggles also live there
+        // on the same bindings, so this is a faster door to the full set without growing this screen.
+        SettingsCard(
+            icon = Icons.Filled.BugReport,
+            title = uiString(R.string.l10n_settings_screen_test_centre_37b36828),
+            blurb = "Turn on a test for the thing that's wrong, wear the strap, then tap Report. Your strap log, recalibrate, scheduled export and experimental probes all live here too.",
+        ) {
+            NoopButton(
+                text = uiString(R.string.l10n_settings_screen_open_test_centre_a7fbe4e9),
+                leadingIcon = Icons.Filled.BugReport,
+                kind = NoopButtonKind.Secondary,
+                fullWidth = true,
+                onClick = onOpenTestCentre,
+            )
+        }
+
+        // --- Diagnostics (every model) --- the raw-sensor CSV export is split out of the 5/MG card so it
+        // stays available on a WHOOP 4.0 too (#22): a 4.0 owner still needs it to share decoded streams.
+        SettingsCard(
+            icon = Icons.Filled.Science,
+            title = uiString(R.string.l10n_settings_screen_diagnostics_3af2279f),
+            blurb = "A read-only export of the decoded sensor streams NOOP already stores. Works on any strap. Nothing is written to your device, and nothing is uploaded.",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Diagnostics: dump the decoded per-sample sensor streams (last 24h) to one long-format
+                // CSV so power users / external devs can prototype sleep/activity/VBT algorithms on real
+                // data without a BLE stream (#308/#276/#322). On-device only; plain text, no BLE hex.
+                NoopButton(
+                    text = uiString(R.string.l10n_settings_screen_export_raw_sensor_data_csv_a171b81e),
+                    leadingIcon = Icons.Filled.Upload,
+                    kind = NoopButtonKind.Secondary,
+                    fullWidth = true,
+                    onClick = { scope.launch { RawSensorExport.export(context, vm.repo, vm.activeStrapId) } },
+                )
+                Text(
+                    uiString(R.string.l10n_settings_screen_saves_the_last_24h_of_decoded_f7026f47),
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
+
+                // Haptic clock (#460): buzz the current time on the strap as a sequence of buzzes. No-ops
+                // safely when disconnected, so it stays enabled regardless of connection (matches the
+                // "Share strap log" row above, which also doesn't gate on a live strap). 12/24h follows the
+                // phone's own clock setting.
+                NoopButton(
+                    text = uiString(R.string.l10n_settings_screen_buzz_the_time_on_your_strap_06fc879d),
+                    leadingIcon = Icons.Filled.Vibration,
+                    kind = NoopButtonKind.Secondary,
+                    fullWidth = true,
+                    onClick = {
+                        // #1821: buzzTimeNow's doc asked for "a Settings toggle" to supply this.
+                        // Now there is one, so the pulses read the clock the user chose.
+                        vm.ble.buzzTimeNow(is24h = ClockPrefs.uses24Hour(context))
+                    },
+                )
+                Text(
+                    uiString(R.string.l10n_settings_screen_feel_the_current_time_as_a_8ca41db1),
+                    style = NoopType.caption,
+                    color = Palette.textTertiary,
+                )
+            }
         }
 
         // --- About ---

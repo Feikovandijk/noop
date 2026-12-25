@@ -150,8 +150,12 @@ class AdvertisingNameProbeTest {
     @Test fun theFiveMgSectionIsNotItselfTestCentreGated() {
         val src = settingsSource()
         val outer = src.lines().firstOrNull {
-            it.contains("live.connected && live.whoop5Detected")
+            it.contains("if (nameFormIs5) {")
         } ?: throw AssertionError("the 5/MG strap-name section guard was not found")
+        assertTrue(
+            "a connected 5/MG must always get the 5/MG section",
+            src.contains("val nameFormIs5 = if (live.connected) live.whoop5Detected else showFiveMGControls"),
+        )
         assertFalse(
             "the SECTION must not be gated on Test Centre, only its controls: $outer",
             outer.contains("fiveMgRenameUnlocked"),

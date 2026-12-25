@@ -1509,7 +1509,6 @@
     <string name="l10n_settings_screen_a_standalone_companion_for_your_whoop_7a132b5a">Самостоятельный компаньон для вашего WHOOP. Всё остаётся на этом телефоне: ваша история, живой поток, ваши числа. Ничего не выгружается.</string>
     <string name="l10n_settings_screen_a_transparent_cardiorespiratory_recipe_that_recovers_eebe00c2">Прозрачная кардиореспираторная методика, которая восстанавливает глубокий сон и REM лучше, чем прежняя V1 staging, and is now the default. It only changes how already-detected nights are split into stages (detection and scores are unchanged); turn it off to fall back to V1. Takes effect on the next nights staged.</string>
     <string name="l10n_settings_screen_about_6b21fb79">О приложении</string>
-    <string name="l10n_settings_screen_advanced_4d064726">Дополнительно</string>
     <string name="l10n_settings_screen_age_ff9f1ff3">Возраст</string>
     <string name="l10n_settings_screen_app_icon_abde7a74">Значок приложения</string>
     <string name="l10n_settings_screen_appearance_41def7a0">Внешний вид</string>
@@ -1832,8 +1831,6 @@
     <string name="l10n_workouts_screen_hrr_last_90_days_516">последние 90 дней</string>
     <string name="timeline_spo2_not_on_whoop5">Этот браслет не передаёт SpO₂ по Bluetooth. Импортируйте выгрузку WHOOP или Health Connect, чтобы увидеть его.</string>
     <string name="timeline_resp_not_on_whoop5">Этот браслет не передаёт сырой поток дыхания. Ваша расчётная частота дыхания показана на экране «Здоровье».</string>
-    <string name="settings_disclosure_expanded">Развёрнуто</string>
-    <string name="settings_disclosure_collapsed">Свёрнуто</string>
     <string name="l10n_data_sources_screen_last_shared_6bf8389c">"Последняя отправка "%1$s</string>
     <string name="l10n_data_sources_screen_sharing_paused_health_connect_permission_was_e8950315">Выгрузка приостановлена — разрешение Health Connect отозвано. Нажмите, чтобы выдать снова.</string>
     <string name="l10n_data_sources_screen_last_share_didn_t_finish_noop_0d6c27f0">Последняя отправка не завершилась — NOOP повторит автоматически.</string>
@@ -2761,4 +2758,14 @@
     <string name="workout_save_failed">Не удалось сохранить тренировку</string>
     <string name="workout_start_no_strap">Браслет не подключён. Можно начать и так: пульс добавится при синхронизации.</string>
     <string name="workout_no_hr_signal">Нет сигнала пульса</string>
+    <string name="settings_group_you">Вы</string>
+    <string name="settings_group_display">Вид</string>
+    <string name="settings_group_strap">Браслет</string>
+    <string name="settings_group_data">Данные и копии</string>
+    <string name="settings_group_help">Справка и сведения</string>
+    <string name="settings_workouts_detail">Что NOOP делает до, во время и после тренировки.</string>
+    <string name="settings_calculation_title">Как рассчитываются показатели</string>
+    <string name="settings_calculation_detail">Эти параметры меняют отображаемые числа. Значения по умолчанию подходят большинству.</string>
+    <string name="settings_wellness_detail">Дополнительные функции для самочувствия. Всё рассчитывается на этом телефоне и не является медицинским диагнозом.</string>
+    <string name="settings_coach_detail">Необязательный помощник, который отвечает на вопросы через настроенного вами поставщика ИИ.</string>
 </resources>

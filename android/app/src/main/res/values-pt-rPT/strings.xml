@@ -778,7 +778,6 @@
     <string name="l10n_scoring_guide_screen_vs_whoop_9a8126a7">VS GRUPO</string>
     <string name="l10n_settings_screen_12_hour_41c18ba0">12 horas</string>
     <string name="l10n_settings_screen_24_hour_18e86819">24 horas</string>
-    <string name="l10n_settings_screen_advancedchevron_f22dfa01">avançadoChevron</string>
     <string name="l10n_settings_screen_bottom_bar_overlay_f257c96f">Sobreposição da barra inferior</string>
     <string name="l10n_settings_screen_clock_04f6b3ea">Relógio</string>
     <string name="l10n_settings_screen_hide_bar_when_scrolling_b077d9f3">Ocultar a barra ao deslocar</string>
@@ -1456,7 +1455,6 @@
     <string name="l10n_settings_screen_a_standalone_companion_for_your_whoop_7a132b5a">Um companheiro independente para o teu WHOOP. Tudo fica neste telemóvel: o teu histórico, a tua transmissão em direto, os teus números. Nada é carregado.</string>
     <string name="l10n_settings_screen_a_transparent_cardiorespiratory_recipe_that_recovers_eebe00c2">Uma receita cardiorrespiratória transparente que recupera melhor o REM profundo e o REM do que os mais antigos V1 staging, and is now the default. It only changes how already-detected nights are split into stages (detection and scores are unchanged); turn it off to fall back to V1. Takes effect on the next nights staged.</string>
     <string name="l10n_settings_screen_about_6b21fb79">Sobre</string>
-    <string name="l10n_settings_screen_advanced_4d064726">Avançado</string>
     <string name="l10n_settings_screen_age_ff9f1ff3">Idade</string>
     <string name="l10n_settings_screen_app_icon_abde7a74">Ícone do aplicativo</string>
     <string name="l10n_settings_screen_appearance_41def7a0">Aspeto</string>
@@ -1806,8 +1804,6 @@
     <string name="l10n_data_sources_screen_last_shared_6bf8389c">"Última partilha "%1$s</string>
     <string name="l10n_data_sources_screen_sharing_paused_health_connect_permission_was_e8950315">Partilha pausada: a permissão do Health Connect foi revogada. Toca para conceder novamente.</string>
     <string name="l10n_data_sources_screen_last_share_didn_t_finish_noop_0d6c27f0">A última partilha não foi concluída – o NOOP tentará novamente automaticamente.</string>
-    <string name="settings_disclosure_expanded">Expandido</string>
-    <string name="settings_disclosure_collapsed">Recolhido</string>
     <string name="settings_streak_title">Sequência</string>
     <plurals name="settings_streak_run">
         <item quantity="one">%1$d dia seguido</item>
@@ -2858,4 +2854,14 @@
     <string name="workout_save_failed">Não foi possível guardar o treino</string>
     <string name="workout_start_no_strap">Nenhuma pulseira ligada. Pode começar na mesma; a frequência cardíaca é adicionada ao sincronizar.</string>
     <string name="workout_no_hr_signal">Sem sinal de frequência cardíaca</string>
+    <string name="settings_group_you">Você</string>
+    <string name="settings_group_display">Apresentação</string>
+    <string name="settings_group_strap">Alça</string>
+    <string name="settings_group_data">Dados e cópias</string>
+    <string name="settings_group_help">Ajuda e informações</string>
+    <string name="settings_workouts_detail">O que o NOOP faz antes, durante e depois de um treino.</string>
+    <string name="settings_calculation_title">Como são calculadas as pontuações</string>
+    <string name="settings_calculation_detail">Estas opções alteram os números que vê. As predefinições servem à maioria das pessoas.</string>
+    <string name="settings_wellness_detail">Funcionalidades de bem-estar opcionais. Tudo é calculado neste telemóvel e nada é um diagnóstico médico.</string>
+    <string name="settings_coach_detail">Um assistente opcional que responde a perguntas através de um fornecedor de IA configurado por si.</string>
 </resources>

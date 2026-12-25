@@ -905,7 +905,6 @@
     <string name="l10n_scoring_guide_screen_vs_whoop_9a8126a7">VS WHOOP</string>
     <string name="l10n_settings_screen_12_hour_41c18ba0">12-hour</string>
     <string name="l10n_settings_screen_24_hour_18e86819">24-hour</string>
-    <string name="l10n_settings_screen_advancedchevron_f22dfa01">advancedChevron</string>
     <string name="l10n_settings_screen_bottom_bar_overlay_f257c96f">Bottom bar overlay</string>
     <string name="l10n_settings_screen_clock_04f6b3ea">Clock</string>
     <string name="l10n_settings_screen_hide_bar_when_scrolling_b077d9f3">Hide bar when scrolling</string>
@@ -1595,7 +1594,6 @@
     <string name="l10n_settings_screen_a_standalone_companion_for_your_whoop_7a132b5a">A standalone companion for your WHOOP. Everything stays on this phone: your history, your live stream, your numbers. Nothing is uploaded.</string>
     <string name="l10n_settings_screen_a_transparent_cardiorespiratory_recipe_that_recovers_eebe00c2">A transparent cardiorespiratory recipe that recovers deep and REM better than the older V1 staging, and is now the default. It only changes how already-detected nights are split into stages (detection and scores are unchanged); turn it off to fall back to V1. Takes effect on the next nights staged.</string>
     <string name="l10n_settings_screen_about_6b21fb79">About</string>
-    <string name="l10n_settings_screen_advanced_4d064726">Advanced</string>
     <string name="l10n_settings_screen_age_ff9f1ff3">Age</string>
     <string name="l10n_settings_screen_app_icon_abde7a74">App icon</string>
     <string name="l10n_settings_screen_appearance_41def7a0">Appearance</string>
@@ -1947,8 +1945,6 @@
     </plurals>
     <string name="timeline_spo2_not_on_whoop5">This strap doesn\'t send SpO₂ over Bluetooth. Import a WHOOP export or Health Connect to see it.</string>
     <string name="timeline_resp_not_on_whoop5">This strap sends no raw respiration stream. Your estimated respiratory rate appears on the Health screen.</string>
-    <string name="settings_disclosure_expanded">Expanded</string>
-    <string name="settings_disclosure_collapsed">Collapsed</string>
     <string name="l10n_data_sources_screen_last_shared_6bf8389c">"Last shared "%1$s</string>
     <string name="l10n_data_sources_screen_sharing_paused_health_connect_permission_was_e8950315">Sharing paused — Health Connect permission was revoked. Tap to re-grant.</string>
     <string name="l10n_data_sources_screen_last_share_didn_t_finish_noop_0d6c27f0">Last share didn’t finish — NOOP will retry automatically.</string>
@@ -2895,4 +2891,14 @@
     <string name="workout_save_failed">The workout could not be saved</string>
     <string name="workout_start_no_strap">No strap connected. You can still start; heart rate is added when it syncs.</string>
     <string name="workout_no_hr_signal">No heart rate signal</string>
+    <string name="settings_group_you">You</string>
+    <string name="settings_group_display">Display</string>
+    <string name="settings_group_strap">Strap</string>
+    <string name="settings_group_data">Data &amp; backup</string>
+    <string name="settings_group_help">Help &amp; about</string>
+    <string name="settings_workouts_detail">What NOOP does before, during and after a workout.</string>
+    <string name="settings_calculation_title">How scores are calculated</string>
+    <string name="settings_calculation_detail">These change the numbers you see. The defaults suit most people.</string>
+    <string name="settings_wellness_detail">Optional wellness features. Everything is computed on this phone, and none of it is a medical diagnosis.</string>
+    <string name="settings_coach_detail">An optional assistant that answers questions using an AI provider you set up yourself.</string>
 </resources>

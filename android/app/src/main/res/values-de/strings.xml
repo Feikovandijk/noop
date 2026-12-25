@@ -813,7 +813,6 @@
     <string name="l10n_scoring_guide_screen_vs_whoop_9a8126a7">VS WHOOP</string>
     <string name="l10n_settings_screen_12_hour_41c18ba0">12 Stunden</string>
     <string name="l10n_settings_screen_24_hour_18e86819">24 Stunden</string>
-    <string name="l10n_settings_screen_advancedchevron_f22dfa01">AdvancedChevron</string>
     <string name="l10n_settings_screen_bottom_bar_overlay_f257c96f">Overlay der unteren Leiste</string>
     <string name="l10n_settings_screen_clock_04f6b3ea">Uhr</string>
     <string name="l10n_settings_screen_hide_bar_when_scrolling_b077d9f3">Leiste beim Scrollen ausblenden</string>
@@ -1493,7 +1492,6 @@
     <string name="l10n_settings_screen_a_standalone_companion_for_your_whoop_7a132b5a">Ein eigenständiger Begleiter für deinen WHOOP. Alles bleibt auf diesem Telefon: deine Geschichte, dein Live-Stream, deine Zahlen. Nichts wird hochgeladen.</string>
     <string name="l10n_settings_screen_a_transparent_cardiorespiratory_recipe_that_recovers_eebe00c2">Ein transparentes kardiorespiratorisches Rezept, das sich tief und REM besser erholt als das ältere V1 staging, and is now the default. It only changes how already-detected nights are split into stages (detection and scores are unchanged); turn it off to fall back to V1. Takes effect on the next nights staged.</string>
     <string name="l10n_settings_screen_about_6b21fb79">Über</string>
-    <string name="l10n_settings_screen_advanced_4d064726">Erweitert</string>
     <string name="l10n_settings_screen_age_ff9f1ff3">Alter</string>
     <string name="l10n_settings_screen_app_icon_abde7a74">App-Symbol</string>
     <string name="l10n_settings_screen_appearance_41def7a0">Erscheinungsbild</string>
@@ -1842,8 +1840,6 @@
     </plurals>
     <string name="timeline_spo2_not_on_whoop5">Dieses Band sendet kein SpO₂ über Bluetooth. Importiere einen WHOOP-Export oder Health Connect, um es zu sehen.</string>
     <string name="timeline_resp_not_on_whoop5">Dieses Band sendet keinen Rohdaten-Atemstrom. Deine geschätzte Atemfrequenz erscheint im Health-Bildschirm.</string>
-    <string name="settings_disclosure_expanded">Erweitert</string>
-    <string name="settings_disclosure_collapsed">Reduziert</string>
     <string name="l10n_data_sources_screen_last_shared_6bf8389c">"Zuletzt geteilt "%1$s</string>
     <string name="l10n_data_sources_screen_sharing_paused_health_connect_permission_was_e8950315">Teilen pausiert – die Health-Connect-Berechtigung wurde entzogen. Zum erneuten Erteilen tippen.</string>
     <string name="l10n_data_sources_screen_last_share_didn_t_finish_noop_0d6c27f0">Letztes Teilen unvollständig – NOOP versucht es automatisch erneut.</string>
@@ -2879,4 +2875,14 @@
     <string name="workout_save_failed">Das Workout konnte nicht gespeichert werden</string>
     <string name="workout_start_no_strap">Kein Band verbunden. Du kannst trotzdem starten; die Herzfrequenz wird beim Synchronisieren ergänzt.</string>
     <string name="workout_no_hr_signal">Kein Herzfrequenzsignal</string>
+    <string name="settings_group_you">Du</string>
+    <string name="settings_group_display">Anzeige</string>
+    <string name="settings_group_strap">Strap</string>
+    <string name="settings_group_data">Daten &amp; Sicherung</string>
+    <string name="settings_group_help">Hilfe &amp; Info</string>
+    <string name="settings_workouts_detail">Was NOOP vor, während und nach einem Training tut.</string>
+    <string name="settings_calculation_title">So werden Werte berechnet</string>
+    <string name="settings_calculation_detail">Diese Optionen ändern die angezeigten Werte. Die Vorgaben passen für die meisten.</string>
+    <string name="settings_wellness_detail">Optionale Wellness-Funktionen. Alles wird auf diesem Telefon berechnet und ist keine medizinische Diagnose.</string>
+    <string name="settings_coach_detail">Ein optionaler Assistent, der Fragen über einen von dir eingerichteten KI-Anbieter beantwortet.</string>
 </resources>
