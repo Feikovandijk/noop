@@ -41,7 +41,11 @@ enum class KeyMetric(val raw: String, @StringRes val titleRes: Int) {
     companion object {
         fun fromRaw(raw: String?): KeyMetric? = entries.firstOrNull { it.raw == raw }
 
-        /** The original, hard-coded grid order — the default when the layout isn't customised. */
+        /** The tiles shown until the user picks their own. Charge, Effort and Rest are left out: they are the
+         *  three rings at the top of the same page. */
+        val defaultSelection: List<KeyMetric> = listOf(HRV, RESTING_HR, BLOOD_OXYGEN, RESPIRATORY, STEPS, CALORIES)
+
+        /** The original, hard-coded grid order, used to list the hidden tiles in the editor. */
         val defaultOrder: List<KeyMetric> = listOf(
             CHARGE, EFFORT, REST, HRV, RESTING_HR,
             BLOOD_OXYGEN, RESPIRATORY, STEPS, WEIGHT, CALORIES,
@@ -100,11 +104,11 @@ object KeyMetricPrefs {
      */
     fun decodeEnabled(raw: String?): List<KeyMetric> {
         val trimmed = raw?.trim().orEmpty()
-        if (trimmed.isEmpty()) return KeyMetric.defaultOrder
+        if (trimmed.isEmpty()) return KeyMetric.defaultSelection
         val seen = LinkedHashSet<KeyMetric>()
         trimmed.split(",").forEach { token ->
             KeyMetric.fromRaw(token.trim())?.let { seen.add(it) }
         }
-        return if (seen.isEmpty()) KeyMetric.defaultOrder else seen.toList()
+        return if (seen.isEmpty()) KeyMetric.defaultSelection else seen.toList()
     }
 }

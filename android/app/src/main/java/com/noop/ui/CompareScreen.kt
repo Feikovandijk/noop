@@ -290,9 +290,14 @@ private object ComparePrefs {
 
 // MARK: - Per-series model
 
-/** Distinct, high-legibility categorical series colors (avoid the recovery/strain ramps). */
-private val seriesPalette: List<Color> =
-    listOf(Palette.accent, Palette.metricCyan, Palette.metricPurple, Palette.metricAmber)
+/** Series colours, in the order metrics are added. Picked so every pair stays distinct with colour-blind
+ *  vision on both card surfaces; the old accent and cyan were nearly the same green. */
+private val seriesPalette: List<Color>
+    get() = listOf(
+        Palette.chargeColor, Palette.restColor,
+        if (Palette.isLight) Color(0xFFA8329A) else Color(0xFFD05BB0),
+        Palette.effortColor,
+    )
 
 /**
  * One selected metric, resolved over the active window: its descriptor, the windowed
@@ -661,7 +666,7 @@ private fun AddMetricMenu(
                 val metrics = CompareCatalog.inCategory(category)
                 if (metrics.isNotEmpty()) {
                     Text(
-                        category.uppercase(),
+                        category,
                         style = NoopType.overline,
                         color = Palette.textTertiary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -940,11 +945,7 @@ private fun OverlayChart(series: List<CompareSeries>, modifier: Modifier) {
                             when {
                                 pts.size < 2 -> Built(preparedSeries.color, null, pts.firstOrNull(), null)
                                 else -> {
-                                    val path = Path().apply {
-                                        moveTo(pts.first().x, pts.first().y)
-                                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                                    }
-                                    Built(preparedSeries.color, path, null, pts.last())
+                                    Built(preparedSeries.color, smoothLine(pts), null, pts.last())
                                 }
                             }
                         }
@@ -952,8 +953,7 @@ private fun OverlayChart(series: List<CompareSeries>, modifier: Modifier) {
                         emptyList()
                     }
 
-                    val gridColor = Palette.hairline.copy(alpha = 0.4f)
-                    val tipCore = Palette.tipCore
+                    val gridColor = Palette.hairline
 
                     onDrawBehind {
                         if (w <= 0f || h <= 0f) return@onDrawBehind
@@ -965,7 +965,7 @@ private fun OverlayChart(series: List<CompareSeries>, modifier: Modifier) {
                                 color = gridColor,
                                 start = Offset(0f, y),
                                 end = Offset(w, y),
-                                strokeWidth = 1f,
+                                strokeWidth = 1.dp.toPx(),
                             )
                         }
 
@@ -974,21 +974,19 @@ private fun OverlayChart(series: List<CompareSeries>, modifier: Modifier) {
                         built.forEach { b ->
                             if (b.singleDot != null) {
                                 // A single point still renders as a dot so the series is visible.
-                                drawCircle(b.color, radius = 3.5f, center = b.singleDot)
+                                drawChartDot(b.singleDot, b.color)
                                 return@forEach
                             }
                             if (b.path != null) {
                                 drawPath(
                                     path = b.path,
                                     color = b.color,
-                                    style = Stroke(width = 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                    style = chartStroke(),
                                 )
                             }
-                            // Bevel "now" end-cap on this series' latest point — soft halo + bright core + white centre.
+                            // Bevel "now" end-cap on this series' latest point.
                             b.last?.let { last ->
-                                drawCircle(color = b.color.copy(alpha = 0.30f), radius = 8f, center = last)
-                                drawCircle(color = b.color.copy(alpha = 0.65f), radius = 5f, center = last)
-                                drawCircle(color = tipCore, radius = 2.2f, center = last)
+                                drawChartDot(last, b.color)
                             }
                         }
                     }

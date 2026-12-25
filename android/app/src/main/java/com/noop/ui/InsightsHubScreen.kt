@@ -440,8 +440,8 @@ private fun DoseCurveChart(points: List<DoseCurvePoint>, accent: Color, modifier
             color = zeroColor,
             start = Offset(0f, zeroY),
             end = Offset(w, zeroY),
-            strokeWidth = 1f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
         )
 
         // Filled area between the curve and the zero line.

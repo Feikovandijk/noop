@@ -1646,7 +1646,7 @@
     <string name="l10n_sleep_screen_adjust_sleep_times_1e325561">Schlafzeiten anpassen</string>
     <string name="l10n_sleep_screen_cancel_77dfd213">Abbrechen</string>
     <string name="l10n_sleep_screen_save_efc007a3">Speichern</string>
-    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">TÄGLICHER SCHLAF</string>
+    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">Schlaf am Tag</string>
     <string name="l10n_sleep_screen_delete_f6fdbe48">Löschen</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_6932e931">Lösche diese Schlafsitzung</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_c347b909">Diese Schlafsitzung löschen?</string>
@@ -1746,7 +1746,7 @@
     <string name="l10n_today_screen_steps_cdde4f20">Schritte</string>
     <string name="l10n_today_screen_strain_79fe380e">Belastung</string>
     <string name="l10n_today_screen_synced_from_2aa7258b">Synchronisiert aus</string>
-    <string name="l10n_today_screen_synthesis_876bc749">ZUSAMMENFASSUNG</string>
+    <string name="l10n_today_screen_synthesis_876bc749">Zusammenfassung</string>
     <string name="l10n_today_screen_unitformatter_effortdisplay_strain_effortscale_effort_53dbd951">%1$s Anstrengung</string>
     <string name="l10n_today_screen_value_bpm_8f3a90c3">%1$s bpm</string>
     <string name="l10n_today_screen_visavg_8c9a4746">%1$s</string>
@@ -2249,7 +2249,7 @@
     <string name="today_strap_battery">Strap-Akku</string>
     <string name="today_strap_battery_percent">Strap-Akku: %1$d Prozent</string>
     <string name="today_ring_battery_percent">Ring-Akku: %1$d Prozent</string>
-    <string name="today_score_solid">STABIL</string>
+    <string name="today_score_solid">Stabil</string>
     <string name="today_charge_carried">Charge-Wert · %1$s</string>
     <string name="today_recovery_carried">Erholung · %1$s</string>
     <string name="sleep_carried_metric_caption">Übernommen · %1$s</string>
@@ -2417,9 +2417,9 @@
     <string name="today_sleep_source_last_night">%1$s · letzte Nacht</string>
     <string name="today_dashboard_editor_description">Wähle die Karten für Heute. Karten ohne Wert zeigen einen Strich.</string>
     <string name="today_charge_driver_guidance">Jede Zeile zeigt, um wie viele Punkte dieses Signal deine Energie gegenüber deinem geräteinternen Basiswert verändert hat. Näherungswert, keine medizinische Beratung.</string>
-    <string name="today_confidence_solid">STABIL</string>
-    <string name="today_confidence_building">IM AUFBAU</string>
-    <string name="today_confidence_calibrating">KALIBRIERUNG</string>
+    <string name="today_confidence_solid">Stabil</string>
+    <string name="today_confidence_building">Im aufbau</string>
+    <string name="today_confidence_calibrating">Kalibrierung</string>
     <string name="today_hr_average_selected_day">5-Minuten-Mittel | ausgewählter Tag</string>
     <string name="today_hr_average_since_midnight">5-Minuten-Mittel | seit Mitternacht</string>
     <string name="today_hr_a11y_24_hour">Herzfrequenz über 24 Stunden</string>
@@ -2873,4 +2873,10 @@
     <string name="raw_diag_ecg_probe_running">Auf diesem Strap läuft möglicherweise noch eine Aufzeichnung. Das Ergebnis steht im Strap-Log.</string>
     <string name="today_customize_live_session_availability">Erscheint heute, wenn Live Sessions in den Einstellungen aktiviert sind oder eine Session aktiv ist.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Today nach Ihren Wünschen, Herzfrequenz für jede App und Italienisch</string>
+    <string name="workout_saved">Workout gespeichert</string>
+    <string name="workout_saved_without_hr">Workout ohne Herzfrequenz gespeichert. Die Belastung wird ergänzt, sobald dein Band synchronisiert ist.</string>
+    <string name="workout_not_saved_too_short">Nicht gespeichert: Das Workout war kürzer als eine Minute</string>
+    <string name="workout_save_failed">Das Workout konnte nicht gespeichert werden</string>
+    <string name="workout_start_no_strap">Kein Band verbunden. Du kannst trotzdem starten; die Herzfrequenz wird beim Synchronisieren ergänzt.</string>
+    <string name="workout_no_hr_signal">Kein Herzfrequenzsignal</string>
 </resources>

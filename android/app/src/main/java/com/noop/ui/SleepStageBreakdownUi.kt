@@ -83,7 +83,7 @@ private fun StageBreakdownRow(stage: String, minutes: Double, total: Double, col
                 .background(color),
         )
         Text(
-            stage.uppercase(Locale.getDefault()),
+            stage,
             style = NoopType.overline,
             color = Palette.textPrimary,
             maxLines = 1,
@@ -146,7 +146,6 @@ internal fun HypnogramWithAxis(
                 start = Offset(0f, h / 2f),
                 end = Offset(w, h / 2f),
                 strokeWidth = h,
-                cap = StrokeCap.Round,
             )
 
             val weights = stages.map { it.second }.map { if (it.isFinite() && it > 0f) it else 0f }
@@ -187,7 +186,7 @@ internal fun HypnogramWithAxis(
                         color = Palette.hairline,
                         start = Offset(hx, 0f),
                         end = Offset(hx, h),
-                        strokeWidth = 1f,
+                        strokeWidth = 1.dp.toPx(),
                     )
                 }
             }
@@ -307,7 +306,7 @@ internal fun FilledHypnogram(
                     color = Palette.hairline.copy(alpha = 0.25f),
                     start = Offset(0f, y),
                     end = Offset(w, y),
-                    strokeWidth = 1f,
+                    strokeWidth = 1.dp.toPx(),
                 )
             }
             // FILLED: each stage from its level DOWN to the baseline (sharp rects tile seamlessly into one
@@ -342,7 +341,7 @@ internal fun FilledHypnogram(
                     color = Palette.textTertiary.copy(alpha = 0.5f),
                     start = Offset(x, levelY(rankOf(a.stage))),
                     end = Offset(x, levelY(rankOf(b.stage))),
-                    strokeWidth = 1.5f,
+                    strokeWidth = 1.5.dp.toPx(),
                     cap = StrokeCap.Round,
                 )
             }
@@ -353,7 +352,7 @@ internal fun FilledHypnogram(
                     color = Palette.hairline,
                     start = Offset(hx, 0f),
                     end = Offset(hx, h),
-                    strokeWidth = 1f,
+                    strokeWidth = 1.dp.toPx(),
                 )
             }
 
@@ -366,7 +365,7 @@ internal fun FilledHypnogram(
                     color = Palette.textPrimary,
                     start = Offset(cx, 0f),
                     end = Offset(cx, h),
-                    strokeWidth = 2f,
+                    strokeWidth = 2.dp.toPx(),
                 )
             }
         }
@@ -385,7 +384,7 @@ internal fun FilledHypnogram(
                 ),
             ) {
                 Text(
-                    hit.stage.uppercase(),
+                    hit.stage,
                     style = NoopType.footnote,
                     color = Palette.textSecondary,
                     maxLines = 1,

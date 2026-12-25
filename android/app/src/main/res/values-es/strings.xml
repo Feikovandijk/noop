@@ -1446,7 +1446,7 @@
     <string name="l10n_sleep_screen_adjust_sleep_times_1e325561">Tiempos de sueño ajustables</string>
     <string name="l10n_sleep_screen_cancel_77dfd213">Cancelar</string>
     <string name="l10n_sleep_screen_save_efc007a3">Guardar</string>
-    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">DAYTIME SLEEP</string>
+    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">Sueño diurno</string>
     <string name="l10n_sleep_screen_delete_f6fdbe48">Eliminar</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_6932e931">Suprímase esta sesión de sueño</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_c347b909">¿Eliminar esta sesión de sueño?</string>
@@ -1546,7 +1546,7 @@
     <string name="l10n_today_screen_steps_cdde4f20">Pasos</string>
     <string name="l10n_today_screen_strain_79fe380e">Esfuerzo</string>
     <string name="l10n_today_screen_synced_from_2aa7258b">Sincronizado desde</string>
-    <string name="l10n_today_screen_synthesis_876bc749">SÍNTESIS</string>
+    <string name="l10n_today_screen_synthesis_876bc749">Síntesis</string>
     <string name="l10n_today_screen_unitformatter_effortdisplay_strain_effortscale_effort_53dbd951">%1$s Esfuerzo</string>
     <string name="l10n_today_screen_value_bpm_8f3a90c3">%1$s bpm</string>
     <string name="l10n_today_screen_visavg_8c9a4746">%1$s</string>
@@ -2236,7 +2236,7 @@
     <string name="today_strap_battery">Batería de la pulsera</string>
     <string name="today_strap_battery_percent">Batería de la pulsera: %1$d por ciento</string>
     <string name="today_ring_battery_percent">Batería del anillo: %1$d por ciento</string>
-    <string name="today_score_solid">SÓLIDO</string>
+    <string name="today_score_solid">Sólido</string>
     <string name="today_charge_carried">Carga · %1$s</string>
     <string name="today_recovery_carried">Recuperación · %1$s</string>
     <string name="sleep_carried_metric_caption">Heredado · %1$s</string>
@@ -2404,9 +2404,9 @@
     <string name="today_sleep_source_last_night">%1$s · anoche</string>
     <string name="today_dashboard_editor_description">Elige las tarjetas que aparecen en Hoy. Las tarjetas sin valor muestran un guion.</string>
     <string name="today_charge_driver_guidance">Cada línea muestra cuántos puntos movió esa señal la carga frente a tu referencia calculada en el dispositivo. Es una aproximación, no un consejo médico.</string>
-    <string name="today_confidence_solid">SÓLIDA</string>
-    <string name="today_confidence_building">EN PROGRESO</string>
-    <string name="today_confidence_calibrating">CALIBRANDO</string>
+    <string name="today_confidence_solid">Sólida</string>
+    <string name="today_confidence_building">En progreso</string>
+    <string name="today_confidence_calibrating">Calibrando</string>
     <string name="today_hr_average_selected_day">Media de 5 minutos | día seleccionado</string>
     <string name="today_hr_average_since_midnight">Media de 5 minutos | desde medianoche</string>
     <string name="today_hr_a11y_24_hour">Frecuencia cardíaca de 24 horas</string>
@@ -2860,4 +2860,10 @@
     <string name="raw_diag_ecg_probe_running">Puede que siga activa una captura en esta correa. El veredicto se registra en el strap log.</string>
     <string name="today_customize_live_session_availability">Aparece hoy si Live Sessions está activado en Ajustes o hay una sesión activa.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Hoy a tu manera, frecuencia cardíaca para cualquier aplicación e italiano</string>
+    <string name="workout_saved">Entrenamiento guardado</string>
+    <string name="workout_saved_without_hr">Entrenamiento guardado sin frecuencia cardíaca. El esfuerzo se añade cuando se sincronice tu pulsera.</string>
+    <string name="workout_not_saved_too_short">No guardado: el entrenamiento duró menos de un minuto</string>
+    <string name="workout_save_failed">No se pudo guardar el entrenamiento</string>
+    <string name="workout_start_no_strap">No hay pulsera conectada. Puedes empezar igualmente; la frecuencia cardíaca se añade al sincronizar.</string>
+    <string name="workout_no_hr_signal">Sin señal de frecuencia cardíaca</string>
 </resources>

@@ -1720,7 +1720,7 @@
     <string name="l10n_sleep_screen_adjust_sleep_times_1e325561">Modifica gli orari del sonno</string>
     <string name="l10n_sleep_screen_cancel_77dfd213">Annulla</string>
     <string name="l10n_sleep_screen_save_efc007a3">Salva</string>
-    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">SONNO DIURNO</string>
+    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">Sonno diurno</string>
     <string name="l10n_sleep_screen_delete_f6fdbe48">Elimina</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_6932e931">Elimina questa sessione di sonno</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_c347b909">Eliminare questa sessione di sonno?</string>
@@ -1820,7 +1820,7 @@
     <string name="l10n_today_screen_steps_cdde4f20">Passi</string>
     <string name="l10n_today_screen_strain_79fe380e">Carico</string>
     <string name="l10n_today_screen_synced_from_2aa7258b">Sincronizzato da</string>
-    <string name="l10n_today_screen_synthesis_876bc749">SINTESI</string>
+    <string name="l10n_today_screen_synthesis_876bc749">Sintesi</string>
     <string name="l10n_today_screen_unitformatter_effortdisplay_strain_effortscale_effort_53dbd951">%1$s Sforzo</string>
     <string name="l10n_today_screen_value_bpm_8f3a90c3">%1$s bpm</string>
     <string name="l10n_today_screen_visavg_8c9a4746">%1$s</string>
@@ -2301,7 +2301,7 @@
     <string name="today_strap_battery">Batteria della fascia</string>
     <string name="today_strap_battery_percent">Batteria della fascia al %1$d percento</string>
     <string name="today_ring_battery_percent">Batteria dell\'anello al %1$d percento</string>
-    <string name="today_score_solid">SOLIDO</string>
+    <string name="today_score_solid">Solido</string>
     <string name="today_charge_carried">Carica · %1$s</string>
     <string name="today_recovery_carried">Recupero · %1$s</string>
     <string name="sleep_carried_metric_caption">Riportato · %1$s</string>
@@ -2469,9 +2469,9 @@
     <string name="today_sleep_source_last_night">%1$s · ieri notte</string>
     <string name="today_dashboard_editor_description">Scegli quali schede mostrare in Oggi. Le schede ancora senza valore mostrano un trattino.</string>
     <string name="today_charge_driver_guidance">Ogni riga mostra di quanti punti quel segnale ha spostato la carica rispetto alla linea di base sul dispositivo. Valore approssimativo, non un consiglio medico.</string>
-    <string name="today_confidence_solid">STABILE</string>
-    <string name="today_confidence_building">IN CREAZIONE</string>
-    <string name="today_confidence_calibrating">CALIBRAZIONE</string>
+    <string name="today_confidence_solid">Stabile</string>
+    <string name="today_confidence_building">In creazione</string>
+    <string name="today_confidence_calibrating">Calibrazione</string>
     <string name="today_hr_average_selected_day">Media su 5 minuti | giorno selezionato</string>
     <string name="today_hr_average_since_midnight">Media su 5 minuti | dalla mezzanotte</string>
     <string name="today_hr_a11y_24_hour">Frequenza cardiaca nelle 24 ore</string>
@@ -2828,4 +2828,10 @@
     <string name="raw_diag_ecg_probe_running">Una acquisizione potrebbe essere ancora attiva su questo strap. Il verdetto va nello strap log.</string>
     <string name="today_customize_live_session_availability">Compare oggi se le sessioni in diretta sono attivate nelle Impostazioni o una sessione è attiva.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Oggi a modo tuo, frequenza cardiaca leggibile da ogni app e l\'italiano</string>
+    <string name="workout_saved">Allenamento salvato</string>
+    <string name="workout_saved_without_hr">Allenamento salvato senza frequenza cardiaca. Lo sforzo viene aggiunto dopo la sincronizzazione del cinturino.</string>
+    <string name="workout_not_saved_too_short">Non salvato: l’allenamento è durato meno di un minuto</string>
+    <string name="workout_save_failed">Impossibile salvare l’allenamento</string>
+    <string name="workout_start_no_strap">Nessun cinturino connesso. Puoi iniziare comunque; la frequenza cardiaca viene aggiunta alla sincronizzazione.</string>
+    <string name="workout_no_hr_signal">Nessun segnale di frequenza cardiaca</string>
 </resources>

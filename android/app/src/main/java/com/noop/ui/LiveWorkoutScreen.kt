@@ -183,14 +183,12 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
             // Zone section — the zone label capsule on the header row, the five-segment rail, and the band.
             ZoneRail(zone = zone, zoneSet = zoneSet)
 
-            // Live stats grid — avg / peak / effort, from the captured window.
+            // Live stats grid — avg / peak, from the captured window. Effort is already the hero above.
             Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
                 StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_avg_cdc93143), value = if (w.avgHr > 0) "${w.avgHr}" else "—",
                     accent = if (w.avgHr > 0) Palette.metricRose else Palette.textPrimary)
                 StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_peak_c83dbbd3), value = if (w.peakHr > 0) "${w.peakHr}" else "—",
                     accent = if (w.peakHr > 0) Palette.metricRose else Palette.textPrimary)
-                StatTile(modifier = Modifier.weight(1f), label = uiString(R.string.l10n_live_workout_screen_effort_8c974bc6), value = UnitFormatter.effortDisplay(w.liveStrain, effortScale),
-                    accent = Palette.strainColor(w.liveStrain))
             }
 
             // Live GPS distance + average pace for distance sports (#1195). The values are already computed
@@ -216,20 +214,25 @@ fun LiveWorkoutScreen(vm: AppViewModel, onClose: () -> Unit) {
             // and the button stays reachable by scrolling when the content overflows.
             Spacer(Modifier.height(12.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = { vm.toggleWorkoutPause() }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                ) { Text(if (w.pausedAtMs != null) uiString(R.string.workout_action_resume) else uiString(R.string.workout_action_pause), style = NoopType.headline) }
-                Button(
-                    onClick = { showDeleteConfirm = true }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Palette.statusCritical),
-                ) { Text(uiString(R.string.workout_action_delete), style = NoopType.headline) }
-                Button(
-                    onClick = { showEndConfirm = true }, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                ) { Text(uiString(R.string.workout_action_end), style = NoopType.headline) }
+            // Pause and End are the two things anyone does mid-session, so they are the two buttons. Discarding
+            // is rare and final: a quiet text action underneath, not a red button between the other two.
+            Row(horizontalArrangement = Arrangement.spacedBy(Metrics.gap), modifier = Modifier.fillMaxWidth()) {
+                NoopButton(
+                    text = if (w.pausedAtMs != null) uiString(R.string.workout_action_resume)
+                    else uiString(R.string.workout_action_pause),
+                    kind = NoopButtonKind.Secondary,
+                    onClick = { vm.toggleWorkoutPause() },
+                    modifier = Modifier.weight(1f),
+                )
+                NoopButton(
+                    text = uiString(R.string.workout_action_end),
+                    kind = NoopButtonKind.Primary,
+                    onClick = { showEndConfirm = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            TextButton(onClick = { showDeleteConfirm = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text(uiString(R.string.workout_action_delete), style = NoopType.subhead, color = Palette.textSecondary)
             }
         }
     }
@@ -336,7 +339,7 @@ private fun EffortGauge(liveStrain: Double, effortScale: EffortScale) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Overline("Effort building", color = Palette.effortColor)
+        Overline("Effort building")
         CountUpText(
             value = value,
             format = { v ->
@@ -369,7 +372,10 @@ private fun HeroHeartRate(bpm: Int?, zone: Int) {
     ) {
         Overline("Heart rate", color = Palette.textSecondary)
         Text(bpm?.toString() ?: "—", style = NoopType.number(72f), color = tint)
-        Text("bpm", style = NoopType.subhead, color = Palette.textSecondary)
+        Text(
+            if (bpm == null) uiString(R.string.workout_no_hr_signal) else "bpm",
+            style = NoopType.subhead, color = Palette.textSecondary,
+        )
     }
 }
 

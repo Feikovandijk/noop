@@ -313,13 +313,6 @@ fun WorkoutsScreen(vm: AppViewModel) {
             }
             postLogNote?.let { item { PostLogNoteBanner(it) } }
             item { EffortHero(rows = windowRows, effectiveRange = resolved, groups = groups) }
-            item { SummarySection(rows = windowRows, effectiveRange = resolved, groups = groups) }
-            item { CalorieHeatmapSection(recentDays) }
-            item { BreakdownSection(groups = groups, rows = windowRows) }
-            item { ZonesSection(windowRows) }
-            if (recoveryTrend.isNotEmpty()) {
-                item { RecoveryTrendSection(recoveryTrend, recoveryRange.localizedCaption()) }
-            }
             item {
             SessionsSection(
                 vm = vm,
@@ -355,6 +348,13 @@ fun WorkoutsScreen(vm: AppViewModel) {
                 onDismiss = { vm.dismissDetected(it) },
                 onDelete = { vm.deleteWorkout(it) },
             )
+            }
+            item { SummarySection(windowRows) }
+            item { CalorieHeatmapSection(recentDays) }
+            item { BreakdownSection(groups = groups, rows = windowRows) }
+            item { ZonesSection(windowRows) }
+            if (recoveryTrend.isNotEmpty()) {
+                item { RecoveryTrendSection(recoveryTrend, recoveryRange.localizedCaption()) }
             }
         }
     }
@@ -933,43 +933,19 @@ private fun CalorieHeatmapSection(recentDays: List<com.noop.data.DailyMetric>) {
 // MARK: - Summary tiles (uniform StatTiles)
 
 @Composable
-private fun SummarySection(
-    rows: List<WorkoutRow>,
-    effectiveRange: WorkoutRange,
-    groups: List<SportGroup>,
-) {
+private fun SummarySection(rows: List<WorkoutRow>) {
     // Imperial/Metric display preference (D#103). Distances are stored in metres; the toggle re-labels
     // them. Read here so a change recomposes the tiles. Display-only — nothing stored changes.
     val unitSystem = UnitPrefs.distanceSystem(LocalContext.current)
-    val totalCount = rows.size
-    val totalTimeH = rows.mapNotNull { it.durationS }.sum() / 3600.0
+    // Sessions, active time and the main sport are in the hero above already.
     val totalKcal = rows.mapNotNull { it.energyKcal }.sum()
     // Only POSITIVE distances count as "has distance" (a strap-detected sport with no GPS/manual
     // distance is null; an explicit 0 is not a real distance) — matches the per-row distance label. When
     // nothing in the window has distance, the tile shows "–" instead of a misleading "0.0 km covered".
     val distancesM = rows.mapNotNull { it.distanceM }.filter { it > 0.0 }
     val totalKm = distancesM.sum() / 1000.0
-    val modal = groups.firstOrNull()
 
     val tiles = listOf<@Composable (Modifier) -> Unit>(
-        { m ->
-            StatTile(
-                modifier = m,
-                label = uiString(R.string.l10n_workouts_screen_total_workouts_7abd421f),
-                value = "$totalCount",
-                caption = effectiveRange.caption,
-                accent = Palette.effortColor,
-            )
-        },
-        { m ->
-            StatTile(
-                modifier = m,
-                label = uiString(R.string.l10n_workouts_screen_total_time_8ce2e6c3),
-                value = oneDecimal(totalTimeH) + "h",
-                caption = "active",
-                accent = Palette.textPrimary,
-            )
-        },
         { m ->
             StatTile(
                 modifier = m,
@@ -986,15 +962,6 @@ private fun SummarySection(
                 value = if (distancesM.isEmpty()) "–" else UnitFormatter.distanceFromKilometers(totalKm, unitSystem),
                 caption = "covered",
                 accent = Palette.metricCyan,
-            )
-        },
-        { m ->
-            StatTile(
-                modifier = m,
-                label = uiString(R.string.l10n_workouts_screen_most_active_cf01766b),
-                value = modal?.sport ?: "–",
-                caption = modal?.let { "${it.count} session${if (it.count == 1) "" else "s"}" },
-                accent = Palette.textPrimary,
             )
         },
     )
@@ -1189,12 +1156,9 @@ private fun SessionsSection(
         if (selectionMode) SelectionToolbar(chosen, onMerge, onBulkDelete, onCancelSelect)
         NoopCard(padding = 0.dp) {
             Column {
-                SessionHeaderRow(selectionMode)
-                FullDivider()
                 visible.forEachIndexed { idx, row ->
                     SessionRow(
                         row = row,
-                        background = if (idx % 2 == 1) Palette.surfaceInset.copy(alpha = 0.4f) else Color.Transparent,
                         selectionMode = selectionMode,
                         selected = sessionSelectionKey(row) in selectedKeys,
                         onToggleRow = onToggleRow,
@@ -1316,46 +1280,8 @@ private fun ToolbarAction(label: String, icon: ImageVector, tint: Color, enabled
 private const val SESSIONS_PAGE_SIZE = 50
 
 @Composable
-private fun SessionHeaderRow(selectionMode: Boolean = false) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .padding(horizontal = Metrics.cardPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // #64: a leading spacer over the per-row selection glyph, so the columns stay aligned in select mode.
-        if (selectionMode) Spacer(Modifier.width(30.dp))
-        // Weights mirror SessionRow (#157: Date widened for the time range, taken from Sport).
-        ColHeader("Date", Modifier.weight(1.7f), TextAlign.Start)
-        ColHeader("Sport", Modifier.weight(1.3f), TextAlign.Start)
-        ColHeader("Dur", Modifier.weight(1f), TextAlign.End)
-        ColHeader("HR", Modifier.weight(1.1f), TextAlign.End)
-        ColHeader("Kcal", Modifier.weight(1f), TextAlign.End)
-        ColHeader("Src", Modifier.weight(1f), TextAlign.End)
-        // Trailing spacer column over the per-row overflow menu, so headers line up with the cells.
-        Spacer(Modifier.width(32.dp))
-    }
-}
-
-@Composable
-private fun ColHeader(text: String, modifier: Modifier, align: TextAlign) {
-    // Built from the overline style directly (not the Overline composable) so the
-    // numeric columns can right-align their headers over the right-aligned cells.
-    Text(
-        text = text.uppercase(),
-        style = NoopType.overline,
-        color = Palette.textSecondary,
-        textAlign = align,
-        maxLines = 1,
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun SessionRow(
     row: WorkoutRow,
-    background: Color,
     selectionMode: Boolean,
     selected: Boolean,
     onToggleRow: (WorkoutRow) -> Unit,
@@ -1383,14 +1309,13 @@ private fun SessionRow(
         modifier = Modifier
             .fillMaxWidth()
             .liquidPress(interaction)
-            .background(background)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
             ) {
                 if (selectionMode) { if (selectable) onToggleRow(row) } else onClick(row)
             }
-            .height(56.dp)
+            .height(64.dp)
             .padding(start = Metrics.cardPadding)
             .semantics { contentDescription = rowLabel },
         verticalAlignment = Alignment.CenterVertically,
@@ -1414,46 +1339,44 @@ private fun SessionRow(
             }
             Spacer(Modifier.width(8.dp))
         }
-        // Date + time range (#157). The 0.3f comes out of Sport: "HH:mm–HH:mm" clips at footnote
-        // size in the old 1.4f, while sport names already ellipsize gracefully.
-        Column(modifier = Modifier.weight(1.7f)) {
-            Text(dateLabel(row.startTs), style = NoopType.subhead, color = Palette.textPrimary, maxLines = 1)
-            Text(timeRangeLabel(row.startTs, row.endTs), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
-        }
-        // Sport ("detected" reads as "Activity").
-        Row(modifier = Modifier.weight(1.3f), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                sportIcon(row.sport),
-                contentDescription = null,
-                tint = Palette.textSecondary,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(7.dp))
+        Icon(
+            sportIcon(row.sport),
+            contentDescription = null,
+            tint = Palette.textSecondary,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        // Sport ("detected" reads as "Activity"), then when it was. Two lines, so neither is cut off the way
+        // six table columns on a phone cut both.
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 WorkoutEditing.displaySport(row.sport),
-                style = NoopType.subhead,
+                style = NoopType.body,
                 color = Palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            Text(
+                sessionWhen(row.startTs),
+                style = NoopType.footnote,
+                color = Palette.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Cell(durationLabel(row.durationS), Modifier.weight(1f))
-        Cell(
-            row.avgHr?.toString() ?: "–",
-            Modifier.weight(1.1f),
-            color = if (row.avgHr != null) Palette.metricRose else null,
-        )
-        Cell(
-            row.energyKcal?.let { grouped(it) } ?: "–",
-            Modifier.weight(1f),
-            color = if (row.energyKcal != null) Palette.metricAmber else null,
-        )
-        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            val (srcLabel, srcTint) = row.sourceBadge
-            SourceBadge(srcLabel, tint = srcTint)
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(durationLabel(row.durationS), style = NoopType.bodyNumber, color = Palette.textPrimary, maxLines = 1)
+            val facts = listOfNotNull(
+                row.avgHr?.let { "$it bpm" },
+                row.energyKcal?.let { "${grouped(it)} kcal" },
+            )
+            if (facts.isNotEmpty()) {
+                Text(facts.joinToString(" · "), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
+            }
         }
-        // #64: hide the per-row ••• menu in selection mode (the toolbar owns the actions there); keep a
-        // 32dp spacer so the Src column stays aligned with the header.
+        // #64: hide the per-row ••• menu in selection mode (the toolbar owns the actions there), and keep
+        // its width so nothing shifts.
         if (selectionMode) Spacer(Modifier.width(32.dp)) else RowActionsMenu(row, onEdit, onRelabel, onDismiss, onDelete)
     }
 }
@@ -1853,7 +1776,7 @@ private fun RecoveryTrendChart(
         val gridColor = Palette.hairline
         repeat(4) { index ->
             val y = size.height * index / 3f
-            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         }
 
         fun x(ts: Long): Float = if (xMax == xMin) size.width / 2f
@@ -2020,18 +1943,6 @@ private fun RowActionsMenu(
             }
         }
     }
-}
-
-@Composable
-private fun Cell(text: String, modifier: Modifier, color: Color? = null) {
-    Text(
-        text,
-        style = NoopType.number(13f, androidx.compose.ui.text.font.FontWeight.Normal),
-        color = color ?: if (text == "–") Palette.textTertiary else Palette.textPrimary,
-        textAlign = TextAlign.End,
-        maxLines = 1,
-        modifier = modifier,
-    )
 }
 
 // MARK: - Manual workout add / edit dialog
@@ -2588,6 +2499,13 @@ private val timeFmt: DateTimeFormatter =
 
 private fun dateLabel(ts: Long): String = dateFmt.format(Instant.ofEpochSecond(ts))
 private fun timeLabel(ts: Long): String = timeFmt.format(Instant.ofEpochSecond(ts))
+
+/** "25 Dec · 18:48", with the year only when it isn't this one. The end time is the duration beside it. */
+private fun sessionWhen(startTs: Long): String {
+    val at = Instant.ofEpochSecond(startTs).atZone(ZoneId.systemDefault())
+    val pattern = if (at.year == java.time.Year.now().value) "d MMM" else "d MMM yyyy"
+    return "${at.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))} · ${timeLabel(startTs)}"
+}
 
 /** Session span "HH:mm–HH:mm"; start-only when the end isn't after the start (#157). */
 private fun timeRangeLabel(startTs: Long, endTs: Long): String =

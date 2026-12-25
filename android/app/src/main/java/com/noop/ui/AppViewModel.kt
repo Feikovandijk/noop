@@ -1,5 +1,6 @@
 package com.noop.ui
 
+import com.noop.R
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -1559,6 +1560,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val pausedDurationMs: Long = 0L,
     )
 
+    /** How many screens currently want the live HR stream (Live, Health Monitor, …). The stream stays
+     *  on while ANY of them is visible, so navigating between them doesn't stop it (issue #18: leaving
+     *  Live sent TOGGLE_REALTIME_HR=0, leaving Health Monitor with a frozen value). */
+    private var realtimeWanters = 0
+
+    /** True while the running workout itself holds the live HR stream. Declared here, with the counter above,
+     *  because the init block that rehydrates a workout runs before the later fields are initialised. */
+    private var workoutHoldsRealtime = false
+
+    /** Keep the strap streaming, and the process alive, for as long as a workout runs. Only the live-workout
+     *  screen used to hold the stream, so leaving it told the strap to stop and the rest of the session was
+     *  recorded without heart rate. */
+    private fun holdWorkoutStream() {
+        if (workoutHoldsRealtime) return
+        workoutHoldsRealtime = true
+        requestRealtimeHr()
+        WhoopConnectionService.start(appContext)
+    }
+
+    private fun releaseWorkoutStream() {
+        if (!workoutHoldsRealtime) return
+        workoutHoldsRealtime = false
+        releaseRealtimeHr()
+        // The service was only promoted for the workout when background connection is off.
+        if (!NoopPrefs.backgroundConnection(appContext)) WhoopConnectionService.stop(appContext)
+    }
+
     private val _activeWorkout = MutableStateFlow<ActiveWorkout?>(null)
     val activeWorkout: StateFlow<ActiveWorkout?> = _activeWorkout.asStateFlow()
     private val _lastWorkout = MutableStateFlow<WorkoutRow?>(null)
@@ -1612,6 +1640,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _lastWorkout.value = null
         val startMs = System.currentTimeMillis()
         _activeWorkout.value = ActiveWorkout(startMs = startMs, sport = sport, gpsEnabled = gpsEnabled)
+        WorkoutHandoff.clear()
+        holdWorkoutStream()
         buzz(1, HapticPrefs.WORKOUT)
         // Workouts & GPS test mode (Test Centre): one session-start line tagged .workouts. Zero-cost when off.
         emitWorkoutsTrace {
@@ -1620,11 +1650,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (gpsEnabled) {
-            // Hand the route to the process-level session and make sure the foreground service is up to
-            // collect it — even if the user hasn't opted into background connection, the route must keep
-            // tracking with the screen off (#215). Then mirror the shared route back into the UI state.
+            // Hand the route to the process-level session; the foreground service started above collects it,
+            // so it keeps tracking with the screen off (#215). Then mirror the shared route back into the UI.
             GpsSession.start(startMs, sport.name)
-            WhoopConnectionService.start(appContext)
             observeGpsSession()
         } else {
             // A non-GPS session has no process-level GpsSession backing it, so make it durable: snapshot
@@ -1670,8 +1698,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * If a GPS workout is still tracking in the background (process kept alive by the foreground
      * service) but this ViewModel was recreated, rebuild the active-workout card from [GpsSession] so
-     * reopening the app doesn't hide an in-flight ride. HR samples that elapsed while the UI was gone
-     * aren't recoverable here (they stream live), but the route — the thing #215 was about — is intact.
+     * reopening the app doesn't hide an in-flight ride. Heart rate from before and while the UI was gone
+     * comes back from [WorkoutHandoff].
      */
     private fun rehydrateActiveGpsWorkout() {
         val s = GpsSession.state.value
@@ -1681,7 +1709,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             startMs = s.startMs, sport = sport, gpsEnabled = true,
             track = s.track, distanceM = s.distanceM, paceSecPerKm = s.paceSecPerKm,
             pausedAtMs = s.pausedAtMs, pausedDurationMs = s.pausedDurationMs,
-        )
+        ).withSamples(WorkoutHandoff.take(s.startMs))
+        holdWorkoutStream()
         observeGpsSession()
     }
 
@@ -1701,8 +1730,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             startMs = snap.startMs, sport = sport, gpsEnabled = false,
             samples = snap.samples, avgHr = snap.avgHr, peakHr = snap.peakHr, liveStrain = snap.liveStrain,
             pausedAtMs = snap.pausedAtMs, pausedDurationMs = snap.pausedDurationMs,
+        ).let { restored ->
+            val held = WorkoutHandoff.take(snap.startMs)
+            if (held.size > restored.samples.size) restored.withSamples(held) else restored
+        }
+        holdWorkoutStream()
+    }
+
+    /** This workout carrying [samples], with the running stats recomputed from them. */
+    private fun ActiveWorkout.withSamples(samples: List<HrSample>): ActiveWorkout {
+        if (samples.isEmpty()) return this
+        return copy(
+            samples = samples,
+            avgHr = samples.sumOf { it.bpm } / samples.size,
+            peakHr = maxOf(peakHr, samples.maxOf { it.bpm }),
+            liveStrain = liveStrainOf(samples),
         )
     }
+
+    private fun liveStrainOf(samples: List<HrSample>): Double = StrainScorer.strain(
+        samples, maxHR = profileStore.hrMax.toDouble(),
+        method = NoopPrefs.effortMethod(appContext), sex = profileStore.sex,
+    ) ?: 0.0
 
     fun toggleWorkoutPause() {
         val w = _activeWorkout.value ?: return
@@ -1724,16 +1773,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _activeWorkout.value = null
         gpsJob?.cancel(); gpsJob = null
         activeWorkoutStore.clear()
-        if (w.gpsEnabled) {
-            GpsSession.stop()
-            if (!NoopPrefs.backgroundConnection(appContext)) WhoopConnectionService.stop(appContext)
-        }
+        if (w.gpsEnabled) GpsSession.stop()
+        releaseWorkoutStream()
         _lastWorkout.value = null
     }
 
     /** Finish the active workout: score the captured HR window + finalize the GPS route, save a
-     *  WorkoutRow, and (opt-in) write it to Health Connect. A session with no HR AND no track is
-     *  discarded quietly. Double-buzz confirms the save. */
+     *  WorkoutRow, and (opt-in) write it to Health Connect. Only a session under a minute is dropped, and
+     *  the user is told either way ([WorkoutCapture.outcome]). Double-buzz confirms the save. */
     fun endWorkout() {
         val w = _activeWorkout.value ?: return
         _activeWorkout.value = null
@@ -1746,32 +1793,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // final track. A non-GPS workout has nothing in the session, so fall back to the local track. (#215)
         val track = if (w.gpsEnabled) GpsSession.stop() else w.track
         val distanceM = if (w.gpsEnabled) RouteMath.totalMeters(track) else w.distanceM
-        // If we promoted the foreground service ONLY to keep GPS tracking alive (the user hasn't opted
-        // into the background connection), drop it now the route is finished — otherwise a lingering
-        // "Connected" notification would outlive the workout. With background-connection on, leave it
-        // up. Done here (before the discard early-return) so an empty GPS session tears down too. (#215)
-        if (w.gpsEnabled && !NoopPrefs.backgroundConnection(appContext)) {
-            WhoopConnectionService.stop(appContext)
-        }
+        releaseWorkoutStream()
         val samples = w.samples
-        if (samples.size < 2 && track.size < 2) {
-            // Workouts & GPS test mode: record WHY a session vanished (too short / no track), tagged .workouts.
-            emitWorkoutsTrace {
-                com.noop.analytics.WorkoutsTrace.sessionLine(
-                    event = "discarded", sportKey = WorkoutEditing.traceSportKey(w.sport.name),
-                    hrSamples = samples.size, gpsPoints = if (w.gpsEnabled) track.size else null,
-                )
-            }
-            _lastWorkout.value = null
-            return
-        }
         val endMs = System.currentTimeMillis()
         // A session under a minute is a start/stop nobody meant to keep. Twin of Swift
         // `AppModel.endWorkout`, and the same floor the manual doors enforce, so a workout is treated
         // identically whether it was tracked or typed in. Discarded at SAVE rather than pruned later:
         // nothing that ever held training data is removed.
         val elapsedSeconds = (endMs - w.startMs) / 1000L
-        if (elapsedSeconds < WorkoutEditing.MIN_MANUAL_SPAN_SECONDS) {
+        val outcome = WorkoutCapture.outcome(elapsedSeconds, samples.size)
+        if (outcome == WorkoutCapture.Outcome.TOO_SHORT) {
             emitWorkoutsTrace {
                 com.noop.analytics.WorkoutsTrace.sessionLine(
                     event = "discarded", sportKey = WorkoutEditing.traceSportKey(w.sport.name),
@@ -1780,42 +1811,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             _lastWorkout.value = null
+            workoutToast(R.string.workout_not_saved_too_short)
             return
         }
         val pausedMs = w.pausedDurationMs + (w.pausedAtMs?.let { endMs - it } ?: 0L)
         val activeDurationMs = (endMs - w.startMs - pausedMs).coerceAtLeast(0L)
-        val avg = if (samples.isNotEmpty()) samples.sumOf { it.bpm } / samples.size else null
-        // `w.peakHr` can exceed every sample: a repeated second's higher reading is folded into it, not recorded.
-        val peak = if (samples.isNotEmpty()) maxOf(samples.maxOf { it.bpm }, w.peakHr) else null
-        // #983: score the SAVED workout with the wearer's measured resting HR, not the hardcoded
-        // default of 60. %HRR is (bpm - resting) / (max - resting), so the default moves every zone
-        // boundary — at 136 bpm with maxHR 190 it is the difference between zone 1 and zone 2. Today's
-        // Effort and the manual rescore (#972) already thread this, so the stored number used to
-        // disagree with its own re-score. Read once here, at save time; the live readout during the
-        // session is a transient running estimate and deliberately left alone.
-        val restingHR = _today.value?.restingHr?.toDouble() ?: StrainScorer.defaultRestingHR
-        val strain = if (samples.size >= 2)
-            StrainScorer.strain(samples, maxHR = profileStore.hrMax.toDouble(),
-                restingHR = restingHR, method = NoopPrefs.effortMethod(appContext),
-                sex = profileStore.sex) else null
-        // Estimate calories from the captured HR window (same Keytel/Harris–Benedict model the
-        // auto-detector uses) so a manual session shows energy too, not just duration/strain. (#117)
-        val energyKcal = if (samples.size >= 2)
-            // #983: same measured resting HR as the strain above, not null. The calories model's
-            // active-vs-resting threshold sits at resting + 30% HRR, so the default silently shifts what
-            // counts as active — and #972 already threads it in the rescore path, so leaving it null here
-            // meant a saved workout's kcal disagreed with its own re-score just as its Effort did.
-            Calories.estimateBoutCalories(samples, currentProfile(), profileStore.hrMax.toDouble(), restingHR)
-                .first.takeIf { it > 0 }
-        else null
         val row = WorkoutRow(
             deviceId = deviceId, startTs = w.startMs / 1000, endTs = endMs / 1000,
             sport = w.sport.name, source = "manual", durationS = activeDurationMs / 1000.0,
-            energyKcal = energyKcal,
-            avgHr = avg, maxHr = peak, strain = strain,
             distanceM = distanceM.takeIf { it > 0 },
             routePolyline = if (track.size >= 2) RouteMath.encode(track) else null,
-        )
+        ).scoredFrom(samples, w.peakHr)
         _lastWorkout.value = row
         // Workouts & GPS test mode: one session-end summary tagged .workouts (the lastSessionSummary readout
         // source) carrying the captured HR window size, the duration, and the accepted GPS point count (the
@@ -1829,7 +1835,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         buzz(2, HapticPrefs.WORKOUT)
         viewModelScope.launch {
+            // The strap may have dropped out mid-session. Any readings already stored for those minutes fill
+            // the holes before the row is saved, so a gap doesn't cost the session its Effort.
+            var row = row
+            var hasHeartRate = outcome == WorkoutCapture.Outcome.SAVED
+            if (WorkoutCapture.shouldBackfill(samples.size, elapsedSeconds, pausedMs)) {
+                val stored = runCatching {
+                    repository.hrSamplesUnion(deviceId, row.startTs, row.endTs)
+                }.getOrDefault(emptyList())
+                val merged = WorkoutCapture.merge(samples, stored, row.startTs, row.endTs)
+                if (merged.size > samples.size) {
+                    row = row.scoredFrom(merged, w.peakHr)
+                    hasHeartRate = merged.size >= 2
+                    _lastWorkout.value = row
+                }
+            }
             val saved = runCatching { repository.upsertWorkouts(listOf(row)) }.isSuccess
+            workoutToast(
+                when {
+                    !saved -> R.string.workout_save_failed
+                    hasHeartRate -> R.string.workout_saved
+                    else -> R.string.workout_saved_without_hr
+                },
+            )
             // #528: persist the live 1 Hz workout HR into hrSample so it can export to Health Connect
             // at full resolution NOW (the HR export keeps workout-window samples un-decimated), instead
             // of only after the next strap offload sync. IGNORE-on-conflict makes a later sync of the
@@ -1846,6 +1874,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 writebackHealthConnectNow()
             }
         }
+    }
+
+    private fun workoutToast(@androidx.annotation.StringRes message: Int) {
+        android.widget.Toast.makeText(appContext, uiString(message), android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** This row with heart rate, Effort and energy taken from [samples]. The measured resting HR is used
+     *  throughout, the same as Today's Effort and the later rescore, so the three agree (#983). */
+    private fun WorkoutRow.scoredFrom(samples: List<HrSample>, peakSeen: Int): WorkoutRow {
+        if (samples.isEmpty()) return this
+        val restingHR = _today.value?.restingHr?.toDouble() ?: StrainScorer.defaultRestingHR
+        val scorable = samples.size >= 2
+        return copy(
+            avgHr = samples.sumOf { it.bpm } / samples.size,
+            // A repeated second's higher reading is folded into [peakSeen], not recorded as a sample.
+            maxHr = maxOf(samples.maxOf { it.bpm }, peakSeen),
+            strain = if (scorable) StrainScorer.strain(
+                samples, maxHR = profileStore.hrMax.toDouble(), restingHR = restingHR,
+                method = NoopPrefs.effortMethod(appContext), sex = profileStore.sex,
+            ) else null,
+            energyKcal = if (scorable) Calories.estimateBoutCalories(
+                samples, currentProfile(), profileStore.hrMax.toDouble(), restingHR,
+            ).first.takeIf { it > 0 } else null,
+        )
     }
 
     /** Append the current smoothed bpm to the active workout and recompute its running strain. Called
@@ -1871,16 +1923,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val s = w.samples + HrSample(deviceId = deviceId, ts = ts, bpm = bpm)
-        val strain = StrainScorer.strain(
-            s, maxHR = profileStore.hrMax.toDouble(),
-            method = NoopPrefs.effortMethod(appContext), sex = profileStore.sex) ?: 0.0
+        val strain = if (s.size % WorkoutCapture.SCORE_EVERY_SAMPLES == 0) liveStrainOf(s) else w.liveStrain
         val updated = w.copy(
             // Grown by comparison, not recomputed from `s`, so a peak folded in from a repeated second is kept.
             samples = s, avgHr = s.sumOf { it.bpm } / s.size, peakHr = maxOf(w.peakHr, bpm), liveStrain = strain,
         )
         _activeWorkout.value = updated
-        // Re-snapshot the durable non-GPS session so a process kill keeps the latest accumulated HR (#529).
-        persistNonGpsWorkout(updated)
+        // Re-snapshot the durable non-GPS session so a process kill keeps the accumulated HR (#529).
+        if (s.size % WorkoutCapture.PERSIST_EVERY_SAMPLES == 0) persistNonGpsWorkout(updated)
     }
 
     // MARK: - Workouts screen (load + manual edit · relabel · dismiss · delete) (#107)
@@ -2678,11 +2728,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** How many screens currently want the live HR stream (Live, Health Monitor, …). The stream stays
-     *  on while ANY of them is visible, so navigating between them doesn't stop it (issue #18: leaving
-     *  Live sent TOGGLE_REALTIME_HR=0, leaving Health Monitor with a frozen value). */
-    private var realtimeWanters = 0
-
     /** A screen that shows live HR appeared. Arms the realtime stream on the 0→1 transition, and
      *  blanks the stale smoothing window so a resume shows "—" until a fresh sample lands (#46).
      *  Guarded on 0→1 so a second concurrent HR screen doesn't re-clear an already-live window. */
@@ -3218,7 +3263,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // user hasn't opted into background streaming — otherwise closing the UI would defeat the
         // foreground service. (We deliberately do NOT call ble.shutdown(): the client outlives the
         // ViewModel and is reused by the next Activity.)
-        if (!NoopPrefs.backgroundConnection(appContext)) {
+        // A running workout keeps the link and hands its samples over, so it goes on recording.
+        val workout = _activeWorkout.value
+        if (workout != null) {
+            persistNonGpsWorkout(workout)
+            WorkoutHandoff.begin(workout, deviceId, ble.state)
+        } else if (!NoopPrefs.backgroundConnection(appContext)) {
             ble.disconnect()
         }
         // Release the HR-broadcast radio when this ViewModel goes away — the broadcast is a foreground

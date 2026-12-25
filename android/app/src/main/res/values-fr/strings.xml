@@ -1464,7 +1464,7 @@
     <string name="l10n_sleep_screen_adjust_sleep_times_1e325561">Régler les temps de sommeil</string>
     <string name="l10n_sleep_screen_cancel_77dfd213">Annuler</string>
     <string name="l10n_sleep_screen_save_efc007a3">Enregistrer</string>
-    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">JOURNÉE</string>
+    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">Sommeil de jour</string>
     <string name="l10n_sleep_screen_delete_f6fdbe48">Supprimer</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_6932e931">Supprimer cette séance de sommeil</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_c347b909">Supprimer cette session de sommeil ?</string>
@@ -1564,7 +1564,7 @@
     <string name="l10n_today_screen_steps_cdde4f20">Pas</string>
     <string name="l10n_today_screen_strain_79fe380e">Effort</string>
     <string name="l10n_today_screen_synced_from_2aa7258b">Synchronisé depuis</string>
-    <string name="l10n_today_screen_synthesis_876bc749">SYNTHÈSE</string>
+    <string name="l10n_today_screen_synthesis_876bc749">Synthèse</string>
     <string name="l10n_today_screen_unitformatter_effortdisplay_strain_effortscale_effort_53dbd951">%1$s Effort</string>
     <string name="l10n_today_screen_value_bpm_8f3a90c3">%1$s bpm</string>
     <string name="l10n_today_screen_visavg_8c9a4746">%1$s</string>
@@ -2235,7 +2235,7 @@
     <string name="today_strap_battery">Batterie du bracelet</string>
     <string name="today_strap_battery_percent">Batterie du bracelet : %1$d pour cent</string>
     <string name="today_ring_battery_percent">Batterie de la bague : %1$d pour cent</string>
-    <string name="today_score_solid">FIABLE</string>
+    <string name="today_score_solid">Fiable</string>
     <string name="today_charge_carried">Score de Charge · %1$s</string>
     <string name="today_recovery_carried">Récupération · %1$s</string>
     <string name="sleep_carried_metric_caption">Reporté · %1$s</string>
@@ -2403,9 +2403,9 @@
     <string name="today_sleep_source_last_night">%1$s · nuit dernière</string>
     <string name="today_dashboard_editor_description">Choisissez les cartes affichées dans Aujourd’hui. Les cartes sans valeur affichent un tiret.</string>
     <string name="today_charge_driver_guidance">Chaque ligne indique de combien de points ce signal a modifié l’énergie par rapport à votre référence calculée sur l’appareil. Valeur approximative, pas un avis médical.</string>
-    <string name="today_confidence_solid">SOLIDE</string>
-    <string name="today_confidence_building">EN COURS</string>
-    <string name="today_confidence_calibrating">ÉTALONNAGE</string>
+    <string name="today_confidence_solid">Solide</string>
+    <string name="today_confidence_building">En cours</string>
+    <string name="today_confidence_calibrating">Étalonnage</string>
     <string name="today_hr_average_selected_day">Moyenne sur 5 minutes | jour sélectionné</string>
     <string name="today_hr_average_since_midnight">Moyenne sur 5 minutes | depuis minuit</string>
     <string name="today_hr_a11y_24_hour">Fréquence cardiaque sur 24 heures</string>
@@ -2859,4 +2859,10 @@
     <string name="raw_diag_ecg_probe_running">Une capture est peut-être encore active sur ce bracelet. Le verdict est écrit dans le strap log.</string>
     <string name="today_customize_live_session_availability">Apparaît aujourd’hui si les sessions en direct sont activées dans Paramètres ou si une session est active.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Aujourd\'hui à votre façon, fréquence cardiaque lisible par toute application, et l\'italien</string>
+    <string name="workout_saved">Entraînement enregistré</string>
+    <string name="workout_saved_without_hr">Entraînement enregistré sans fréquence cardiaque. L’effort est ajouté après la synchronisation du bracelet.</string>
+    <string name="workout_not_saved_too_short">Non enregistré : l’entraînement a duré moins d’une minute</string>
+    <string name="workout_save_failed">L’entraînement n’a pas pu être enregistré</string>
+    <string name="workout_start_no_strap">Aucun bracelet connecté. Vous pouvez quand même commencer ; la fréquence cardiaque est ajoutée à la synchronisation.</string>
+    <string name="workout_no_hr_signal">Aucun signal de fréquence cardiaque</string>
 </resources>

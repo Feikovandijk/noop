@@ -956,18 +956,19 @@ private fun DaytimeStressLine(hours: List<DaytimeStress.HourPoint>) {
     //   • a thin DYNAMIC overlay Canvas — just the crosshair, dot and tooltip — that reads `scrubFrac`.
     // The geometry (yAxisPx, 8dp top/bot pad, yFor, stepX) is byte-identical to the old single Canvas,
     // and the two layers share the same Box bounds, so the rendered pixels are unchanged. Hoisted Paints.
-    val labelPaint = remember(textTertiary) {
+    val density = LocalDensity.current
+    val labelPaint = remember(textTertiary, density) {
         android.graphics.Paint().apply {
             isAntiAlias = true
-            textSize = 22f
+            textSize = 11f * density.density * density.fontScale
             textAlign = android.graphics.Paint.Align.RIGHT
             color = textTertiary.toArgb()
         }
     }
-    val tooltipPaint = remember(textPrimary) {
+    val tooltipPaint = remember(textPrimary, density) {
         android.graphics.Paint().apply {
             isAntiAlias = true
-            textSize = 26f
+            textSize = 13f * density.density * density.fontScale
             color = textPrimary.toArgb()
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             textAlign = android.graphics.Paint.Align.CENTER
@@ -1094,8 +1095,8 @@ private fun DaytimeStressLine(hours: List<DaytimeStress.HourPoint>) {
                         // Y-axis: hairline grid lines + scale labels 0 / 1 / 2 / 3.
                         listOf(0.0, 1.0, 2.0, 3.0).forEach { lvl ->
                             val y = yForC(lvl)
-                            drawLine(color = hairline, start = Offset(chartLeft, y), end = Offset(w, y), strokeWidth = 1f)
-                            drawContext.canvas.nativeCanvas.drawText(lvl.toInt().toString(), chartLeft - 6f, y + 8f, labelPaint)
+                            drawLine(color = hairline, start = Offset(chartLeft, y), end = Offset(w, y), strokeWidth = 1.dp.toPx())
+                            drawContext.canvas.nativeCanvas.drawText(lvl.toInt().toString(), chartLeft - 6.dp.toPx(), y + 4.dp.toPx(), labelPaint)
                         }
                         // Gradient line + fill — contiguous runs (null levels break the line).
                         runs.forEach { r ->
@@ -1132,7 +1133,7 @@ private fun DaytimeStressLine(hours: List<DaytimeStress.HourPoint>) {
                 start = Offset(scrubX, topPad),
                 end = Offset(scrubX, h - botPad),
                 strokeWidth = 1.5.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f)),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())),
             )
 
             val lvl = pt.level
@@ -1146,9 +1147,9 @@ private fun DaytimeStressLine(hours: List<DaytimeStress.HourPoint>) {
                 val tenths = (lvl * 10).roundToInt().coerceIn(0, 30)
                 val label = uiString(R.string.l10n_stress_screen_hourlabel_pt_hour_tenths_10_tenths_cd4c9c16, hourLabel(pt.hour), tenths / 10, tenths % 10)
                 val textW = tooltipPaint.measureText(label)
-                val pillPad = 10f
+                val pillPad = 8.dp.toPx()
                 val pillW = textW + pillPad * 2
-                val pillH = 34f
+                val pillH = 24.dp.toPx()
                 val pillX = (scrubX - pillW / 2f).coerceIn(chartLeft, w - pillW)
                 val pillY = (dotY - pillH - 10.dp.toPx()).coerceAtLeast(topPad)
                 drawRoundRect(
@@ -1530,9 +1531,9 @@ private fun StressMethodologyCard(model: StressModel, modifier: Modifier = Modif
             )
             HorizontalDivider(color = Palette.hairline)
             Row(modifier = Modifier.fillMaxWidth()) {
-                BandLegend("0-1", "LOW", StressRamp.CALM)
-                BandLegend("1-2", "MEDIUM", StressRamp.STEADY)
-                BandLegend("2-3", "HIGH", StressRamp.TENSE)
+                BandLegend("0-1", "Low", StressRamp.CALM)
+                BandLegend("1-2", "Medium", StressRamp.STEADY)
+                BandLegend("2-3", "High", StressRamp.TENSE)
             }
         }
     }
@@ -1623,9 +1624,9 @@ private fun StressEmpty() {
 // MARK: - Stress band
 
 internal enum class StressBand(val title: String, val tone: StrandTone) {
-    Low("LOW", StrandTone.Positive),
-    Medium("MEDIUM", StrandTone.Warning),
-    High("HIGH", StrandTone.Critical);
+    Low("Low", StrandTone.Positive),
+    Medium("Medium", StrandTone.Warning),
+    High("High", StrandTone.Critical);
 
     companion object {
         fun forScore(score: Double): StressBand = when {

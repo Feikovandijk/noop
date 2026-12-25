@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -195,11 +196,10 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
                 WhoopModel.WHOOP5_MG -> SpotHrvReading.Source.OPTICAL_PPG
                 WhoopModel.WHOOP4 -> SpotHrvReading.Source.CHEST_STRAP
             }
-            HrvSnapshotScreen(
-                viewModel = viewModel,
-                source = hrvSource,
-                onClose = { showHrvSnapshot = false },
-            )
+            // The scaffold's back arrow closes the dialog here, rather than leaving the Live screen under it.
+            CompositionLocalProvider(LocalNavigateBack provides { showHrvSnapshot = false }) {
+                HrvSnapshotScreen(viewModel = viewModel, source = hrvSource)
+            }
         }
     }
 
@@ -400,7 +400,7 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
             NoopCard(tint = Palette.effortColor) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(uiString(R.string.l10n_live_screen_w_sport_name_uppercase_e59bc678, w.sport.name.uppercase()), style = NoopType.overline, color = Palette.statusCritical)
+                        Text(uiString(R.string.l10n_live_screen_w_sport_name_uppercase_e59bc678, w.sport.name), style = NoopType.overline, color = Palette.statusCritical)
                         // A frozen clock alone is ambiguous with a STALLED one, so say which it is. Reuses
                         // the string #1533 already localized rather than minting new copy for a tag.
                         if (w.pausedAtMs != null) {
@@ -471,7 +471,6 @@ fun LiveScreen(viewModel: AppViewModel, onManageDevices: () -> Unit = {}) {
                 Button(
                     onClick = { showSportPicker = true },
                     modifier = Modifier.weight(1f),
-                    enabled = activeConnection,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Palette.accent, contentColor = Palette.surfaceBase,
@@ -876,7 +875,7 @@ private fun ConsoleHeader(
 @Composable
 private fun HeaderStat(title: String, value: String, charging: Boolean = false) {
     Column(horizontalAlignment = Alignment.Start) {
-        Text(title.uppercase(), style = NoopType.footnote, color = Palette.textTertiary)
+        Text(title, style = NoopType.footnote, color = Palette.textTertiary)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 value, style = NoopType.captionNumber, color = Palette.textSecondary,
@@ -1289,7 +1288,7 @@ private fun LiveProofMetric(modifier: Modifier, label: String, value: String, ti
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label.uppercase(), style = NoopType.footnote, color = Palette.textTertiary)
+        Text(label, style = NoopType.footnote, color = Palette.textTertiary)
         Text(
             value,
             style = NoopType.captionNumber,

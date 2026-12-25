@@ -1603,7 +1603,7 @@
     <string name="l10n_sleep_screen_adjust_sleep_times_1e325561">Dostosuj godziny snu</string>
     <string name="l10n_sleep_screen_cancel_77dfd213">Anuluj</string>
     <string name="l10n_sleep_screen_save_efc007a3">Zapisz</string>
-    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">SPAĆ W CIĄGU DZIEŃ</string>
+    <string name="l10n_sleep_screen_daytime_sleep_871c03ca">Sen w ciągu dnia</string>
     <string name="l10n_sleep_screen_delete_f6fdbe48">Usuń</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_6932e931">Usuń tę sesję snu</string>
     <string name="l10n_sleep_screen_delete_this_sleep_session_c347b909">Usunąć tę sesję snu?</string>
@@ -1707,7 +1707,7 @@
     <string name="l10n_today_screen_steps_cdde4f20">Kroki</string>
     <string name="l10n_today_screen_strain_79fe380e">Obciążenie</string>
     <string name="l10n_today_screen_synced_from_2aa7258b">Synchronizowane z</string>
-    <string name="l10n_today_screen_synthesis_876bc749">SYNTEZA</string>
+    <string name="l10n_today_screen_synthesis_876bc749">Synteza</string>
     <string name="l10n_today_screen_unitformatter_effortdisplay_strain_effortscale_effort_53dbd951">%1$s Wysiłek</string>
     <string name="l10n_today_screen_value_bpm_8f3a90c3">%1$s bpm</string>
     <string name="l10n_today_screen_visavg_8c9a4746">%1$s</string>
@@ -2234,7 +2234,7 @@
     <string name="today_strap_battery">Bateria opaski</string>
     <string name="today_strap_battery_percent">Bateria opaski: %1$d procent</string>
     <string name="today_ring_battery_percent">Bateria pierścienia: %1$d procent</string>
-    <string name="today_score_solid">PEWNY</string>
+    <string name="today_score_solid">Pewny</string>
     <string name="today_charge_carried">Energia · %1$s</string>
     <string name="today_recovery_carried">Regeneracja · %1$s</string>
     <string name="sleep_carried_metric_caption">Przeniesione · %1$s</string>
@@ -2402,9 +2402,9 @@
     <string name="today_sleep_source_last_night">%1$s · ostatnia noc</string>
     <string name="today_dashboard_editor_description">Wybierz karty widoczne na ekranie Dzisiaj. Karty bez wartości pokazują kreskę.</string>
     <string name="today_charge_driver_guidance">Każdy wiersz pokazuje, o ile punktów sygnał zmienił energię względem bazy obliczonej na urządzeniu. To przybliżenie, nie porada medyczna.</string>
-    <string name="today_confidence_solid">PEWNY</string>
-    <string name="today_confidence_building">W BUDOWIE</string>
-    <string name="today_confidence_calibrating">KALIBRACJA</string>
+    <string name="today_confidence_solid">Pewny</string>
+    <string name="today_confidence_building">W budowie</string>
+    <string name="today_confidence_calibrating">Kalibracja</string>
     <string name="today_hr_average_selected_day">Średnia 5-minutowa | wybrany dzień</string>
     <string name="today_hr_average_since_midnight">Średnia 5-minutowa | od północy</string>
     <string name="today_hr_a11y_24_hour">Tętno z 24 godzin</string>
@@ -2876,4 +2876,10 @@
     <string name="raw_diag_ecg_probe_running">Na tym pasku może nadal trwać zapis. Werdykt trafia do strap log.</string>
     <string name="today_customize_live_session_availability">Pojawia się dzisiaj, gdy sesje na żywo są włączone w Ustawieniach lub trwa sesja.</string>
     <string name="l10n_app_changelog_today_your_way_heart_rate_any_5e1308b3">Dziś po swojemu, tętno dostępne dla każdej aplikacji i język włoski</string>
+    <string name="workout_saved">Trening zapisany</string>
+    <string name="workout_saved_without_hr">Trening zapisany bez tętna. Wysiłek pojawi się po synchronizacji opaski.</string>
+    <string name="workout_not_saved_too_short">Nie zapisano: trening trwał krócej niż minutę</string>
+    <string name="workout_save_failed">Nie udało się zapisać treningu</string>
+    <string name="workout_start_no_strap">Brak połączonej opaski. Możesz zacząć mimo to; tętno zostanie dodane po synchronizacji.</string>
+    <string name="workout_no_hr_signal">Brak sygnału tętna</string>
 </resources>

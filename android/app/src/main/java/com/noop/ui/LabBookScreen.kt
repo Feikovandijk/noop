@@ -849,7 +849,7 @@ internal fun MiniSpark(values: List<Double>, color: Color, modifier: Modifier = 
         val lo = values.min()
         val hi = values.max()
         val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
-        val pad = 3f
+        val pad = 2.dp.toPx()
         val w = size.width - pad * 2
         val h = size.height - pad * 2
         val pts = values.mapIndexed { i, v ->
@@ -857,10 +857,9 @@ internal fun MiniSpark(values: List<Double>, color: Color, modifier: Modifier = 
             val y = pad + (1f - ((v - lo) / span).toFloat()) * h
             Offset(x, y)
         }
-        val path = Path().apply {
-            moveTo(pts.first().x, pts.first().y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-        }
-        drawPath(path, color = color, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(
+            smoothLine(pts), color = color,
+            style = Stroke(width = ChartKit.sparkLine.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
     }
 }

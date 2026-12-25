@@ -34,13 +34,13 @@ fun RouteCanvas(polyline: String, modifier: Modifier = Modifier) {
                         moveTo(screen.first().first, screen.first().second)
                         screen.drop(1).forEach { (x, y) -> lineTo(x, y) }
                     }
-                    val stroke = Stroke(width = 6f)
+                    val stroke = Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
                     val start = Offset(screen.first().first, screen.first().second)
                     val end = Offset(screen.last().first, screen.last().second)
                     onDrawBehind {
                         drawPath(path, color = Palette.accent, style = stroke)
-                        drawCircle(Palette.accent, radius = 9f, center = start)
-                        drawCircle(Palette.statusCritical, radius = 9f, center = end)
+                        drawCircle(Palette.accent, radius = 5.dp.toPx(), center = start)
+                        drawCircle(Palette.statusCritical, radius = 5.dp.toPx(), center = end)
                     }
                 }
             },

@@ -234,8 +234,8 @@ private fun DrawScope.drawReferenceRule(y: Float, color: Color) {
         color = color,
         start = Offset(0f, y),
         end = Offset(size.width, y),
-        strokeWidth = 1f,
-        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+        strokeWidth = 1.5.dp.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f),
     )
 }
 
@@ -246,7 +246,7 @@ private fun DrawScope.drawBaseline(color: Color = Palette.hairline) {
         color = color.copy(alpha = StrandAlpha.subtleLine),
         start = Offset(0f, y),
         end = Offset(size.width, y),
-        strokeWidth = 1f,
+        strokeWidth = 1.dp.toPx(),
         cap = StrokeCap.Round,
     )
 }
@@ -277,19 +277,18 @@ fun Sparkline(
             .height(Metrics.sparklineHeight)
             .clearAndSetSemantics { contentDescription = axSummary }
             .drawWithCache {
-                val strokePx = 2f
-                val pad = strokePx
-                val pts = pointsFor(values, size.width, size.height, pad, pad)
+                val strokePx = ChartKit.sparkLine.toPx()
+                val dotPx = strokePx * 1.6f
+                // Inset on the right as well, so the closing dot is not cut in half.
+                val pts = pointsFor(values, size.width - dotPx, size.height, dotPx, dotPx)
                 if (pts.isEmpty()) {
                     onDrawBehind { drawBaseline() }
                 } else {
-                    val path = Path().apply {
-                        moveTo(pts.first().x, pts.first().y)
-                        for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                    }
+                    val path = smoothLine(pts)
                     val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     onDrawBehind {
                         drawPath(path = path, color = color, style = stroke)
+                        drawCircle(color, dotPx, pts.last())
                     }
                 }
             },
@@ -498,30 +497,24 @@ fun LineChart(
         // The pre-laid Paint for the value label is remembered, not allocated per draw. Pixel-identical:
         // same pointsFor geometry, same strokePx/pads, same gradient stops, same marker + label drawing.
         val density = LocalDensity.current
-        val selectionTextPx = selectionLabelTextSize?.let { with(density) { it.toPx() } } ?: 30f
         // Workout zone fills keep their color near the baseline. Light cards need a little more
         // opacity than dark cards for the blue and gray zones to remain distinct on white.
         val zoneFillTopAlpha = if (Palette.isLight) 0.62f else 0.52f
         val zoneFillMiddleAlpha = if (Palette.isLight) 0.40f else 0.32f
         val zoneFillBottomAlpha = if (Palette.isLight) 0.20f else 0.15f
-        val markerPaint = remember(color, selectionTextPx) {
-            android.graphics.Paint().apply {
-                isAntiAlias = true
-                textSize = selectionTextPx
-                this.color = color.copy(alpha = StrandAlpha.chartLabel).toArgb()
-                typeface = android.graphics.Typeface.create(
-                    android.graphics.Typeface.DEFAULT,
-                    android.graphics.Typeface.BOLD,
-                )
+        val readoutPaint = remember(density, selectionLabelTextSize) {
+            with(density) {
+                if (selectionLabelTextSize != null) chartReadoutPaint(selectionLabelTextSize.toPx())
+                else chartReadoutPaint()
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val strokePx = 2.5f
-                    val topPad = strokePx + 4f
-                    val bottomPad = strokePx + 4f
+                    val strokePx = ChartKit.line.toPx()
+                    val topPad = ChartKit.inset.toPx()
+                    val bottomPad = topPad
                     val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad, yDomain, cleanTimestamps)
                     // Same bounds as the series, through the same helper, so the rule cannot end up at a
                     // plausible-looking wrong height if either scale ever changes.
@@ -533,15 +526,7 @@ fun LineChart(
                     } else {
                         val segments = lineChartSegmentRanges(pts.size, cleanSegmentIds)
                         val fillPaths = if (fill && cleanPointColors == null) segments.map { range ->
-                            Path().apply {
-                                val first = pts[range.first]
-                                val last = pts[range.last]
-                                moveTo(first.x, size.height)
-                                lineTo(first.x, first.y)
-                                for (i in (range.first + 1)..range.last) lineTo(pts[i].x, pts[i].y)
-                                lineTo(last.x, size.height)
-                                close()
-                            }
+                            smoothArea(pts.subList(range.first, range.last + 1), size.height)
                         } else emptyList()
                         val zoneFillPaths = if (fill && cleanPointColors != null) {
                             segments.flatMap { range ->
@@ -567,26 +552,16 @@ fun LineChart(
                             }
                         } else emptyList()
                         val fillBrush = if (fill && cleanPointColors == null) {
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    color.copy(alpha = StrandAlpha.chartFillStrong),
-                                    color.copy(alpha = StrandAlpha.chartFillSoft),
-                                    Color.Transparent,
-                                ),
-                                startY = 0f,
-                                endY = size.height,
-                            )
+                            ChartKit.fill(color, size.height)
                         } else {
                             null
                         }
                         val linePaths = if (cleanPointColors == null) segments.map { range ->
-                            Path().apply {
-                                moveTo(pts[range.first].x, pts[range.first].y)
-                                for (i in (range.first + 1)..range.last) lineTo(pts[i].x, pts[i].y)
-                            }
+                            smoothLine(pts.subList(range.first, range.last + 1))
                         } else emptyList()
-                        val lineStroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        val lineStroke = chartStroke()
                         onDrawBehind {
+                            drawChartGrid(topPad, size.height - bottomPad)
                             // Under the fill and the line: the rule annotates the series rather than
                             // competing with it.
                             if (baselineY != null) drawReferenceRule(baselineY, Palette.hairlineStrong)
@@ -615,15 +590,19 @@ fun LineChart(
                             // Markers only while they can still be told apart. On the ALL range a daily
                             // series is hundreds of points, and a dot every few pixels merges into a
                             // thick smear that hides the line it was meant to annotate.
-                            val markerRadius = strokePx * 1.2f
+                            val markerRadius = strokePx * 1.25f
                             val spacing = if (pts.size > 1) size.width / (pts.size - 1) else size.width
-                            if (showsPoints && spacing >= markerRadius * 3f) {
+                            if (showsPoints && spacing >= markerRadius * 4f) {
                                 for (p in pts) drawCircle(color = color, radius = markerRadius, center = p)
                             }
-                            // A one-reading segment has no visible stroke. Method-segmented trends retain
-                            // a small point so neither side of a method transition disappears.
+                            // A one-reading segment has no visible stroke, so it gets a point. Only it does: a dot on
+                            // every reading buried the line of a day of heart rate.
                             if (cleanSegmentIds != null) {
-                                for (point in pts) drawCircle(color = color, radius = 2.5f, center = point)
+                                for (range in segments) {
+                                    if (range.first == range.last) {
+                                        drawCircle(color = color, radius = markerRadius, center = pts[range.first])
+                                    }
+                                }
                             }
                         }
                     }
@@ -633,32 +612,28 @@ fun LineChart(
                 .drawWithContent {
                     drawContent()
                     if (selectionEnabled && selectedIndex >= 0) {
-                        val strokePx = 2.5f
-                        val topPad = strokePx + 4f
-                        val bottomPad = strokePx + 4f
+                        val topPad = ChartKit.inset.toPx()
+                        val bottomPad = topPad
                         val pts = pointsFor(cleanValues, size.width, size.height, topPad, bottomPad, yDomain, cleanTimestamps)
                         if (selectedIndex in pts.indices) {
                             val p = pts[selectedIndex]
                             val selectedColor = cleanPointColors?.getOrNull(selectedIndex) ?: color
                             drawLine(
-                                color = selectedColor.copy(alpha = StrandAlpha.chartMarker),
+                                color = Palette.hairlineStrong,
                                 start = Offset(p.x, 0f),
                                 end = Offset(p.x, size.height),
-                                strokeWidth = 1.5f,
-                                cap = StrokeCap.Round,
+                                strokeWidth = 1.dp.toPx(),
                             )
-                            drawCircle(color = selectedColor, radius = 5f, center = p)
-                            drawCircle(color = Palette.surfaceBase.copy(alpha = StrandAlpha.chartShadow), radius = 9f, center = p)
-                            drawCircle(color = selectedColor, radius = 4.5f, center = p)
-                            drawContext.canvas.nativeCanvas.apply {
-                                val label = lineChartSelectionLabel(
+                            drawChartDot(p, selectedColor)
+                            drawChartReadout(
+                                lineChartSelectionLabel(
                                     value = cleanValues[selectedIndex],
                                     formatValue = formatValue,
                                     epochSec = cleanTimestamps?.getOrNull(selectedIndex),
                                     pointLabel = cleanSelectionLabels?.getOrNull(selectedIndex),
-                                )
-                                drawText(label, 8f, markerPaint.textSize + 2f, markerPaint)
-                            }
+                                ),
+                                p.x, readoutPaint,
+                            )
                         }
                     }
                 },
@@ -698,24 +673,16 @@ fun MultiLineChart(
         val allValues = cleanSeries.flatMap { it.values }
         val minV = allValues.minOrNull() ?: return@Canvas
         val maxV = allValues.maxOrNull() ?: return@Canvas
-        val strokePx = 2.5f
-        val topPad = strokePx + 4f
-        val bottomPad = strokePx + 4f
+        val topPad = ChartKit.inset.toPx()
+        val bottomPad = topPad
+        drawChartGrid(topPad, size.height - bottomPad)
 
         cleanSeries.forEach { line ->
             // MultiLineChart keeps index spacing: its series are index-aligned to each other, not to a
             // shared clock, so positioning by time would need a per-series timeline it does not have.
             val pts = pointsFor(line.values, size.width, size.height, topPad, bottomPad, null, minV, maxV)
             if (pts.isEmpty()) return@forEach
-            val path = Path().apply {
-                moveTo(pts.first().x, pts.first().y)
-                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-            }
-            drawPath(
-                path = path,
-                color = line.color,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
+            drawPath(path = smoothLine(pts), color = line.color, style = chartStroke())
         }
     }
 }
@@ -846,17 +813,10 @@ fun BarChart(
     // Pre-laid value-label Paint, remembered rather than allocated inside the draw block (the old code
     // built a fresh android.graphics.Paint every draw). Keyed on color so it tracks a tint change.
     val barLabelPaint = remember(color, density, largeSelectionReadout) {
-        android.graphics.Paint().apply {
-            isAntiAlias = true
-            textSize = if (largeSelectionReadout) with(density) { 22.sp.toPx() } else 30f
-            this.color = color.copy(alpha = StrandAlpha.chartLabel).toArgb()
-            typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.DEFAULT,
-                android.graphics.Typeface.BOLD,
-            )
-        }
+        with(density) { chartReadoutPaint(if (largeSelectionReadout) 22.sp.toPx() else 13.sp.toPx()) }
     }
-    val unselectedColor = remember(color) { color.copy(alpha = StrandAlpha.unselectedBar) }
+    // Only a chart you can select in has a selected bar to stand out; a static one is drawn at full colour.
+    val unselectedColor = remember(color) { color.copy(alpha = 0.55f) }
     val axisPaint = remember(density) { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         this.color = Palette.textSecondary.toArgb()
         textSize = with(density) { 10.sp.toPx() }
@@ -937,8 +897,6 @@ fun BarChart(
                         ?.let { h - ((it / maxV).toFloat().coerceIn(0f, 1f) * usableH) }
                     val slot = w / clean.size
                     val barWidth = (slot * 0.64f).coerceAtLeast(1f)
-                    val barCornerRadius = minOf(2.dp.toPx(), barWidth / 4f)
-                    val gridDash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
                     // Precompute each bar's x centre + top y once.
                     data class BarSeg(val index: Int, val cx: Float, val top: Float)
                     val bars = ArrayList<BarSeg>(clean.size)
@@ -950,6 +908,7 @@ fun BarChart(
                         bars.add(BarSeg(i, cx, top))
                     }
                     onDrawBehind {
+                        if (axisWidth <= 0) drawChartGrid(topPad, h)
                         // Under the bars, for the same reason as the line chart's: a reference, not data.
                         if (baselineY != null) drawReferenceRule(baselineY, Palette.hairlineStrong)
                         if (axisWidth > 0 && axisStep != null) {
@@ -957,29 +916,26 @@ fun BarChart(
                                 val v = tick * axisStep
                                 val y = h - (v / maxV).toFloat() * usableH
                                 if (v > 0 && v < maxV) drawLine(
-                                    Palette.textSecondary.copy(alpha = 0.45f), Offset(axisWidth, y), Offset(size.width, y),
-                                    strokeWidth = 1.5.dp.toPx(), pathEffect = gridDash,
+                                    Palette.hairline, Offset(axisWidth, y), Offset(size.width, y),
+                                    strokeWidth = 1.dp.toPx(),
                                 )
                                 drawContext.canvas.nativeCanvas.drawText(numberFormat.format(v), 0f, y + 3.dp.toPx(), axisPaint)
                             }
                         }
                         bars.forEach { seg ->
                             val i = seg.index
-                            if (clean[i] > 0) drawRoundRect(
+                            if (clean[i] > 0) drawChartBar(
+                                left = seg.cx - barWidth / 2f, top = seg.top, width = barWidth, baseline = h,
                                 color = when {
                                     holding && i != selectedIndex -> color.copy(alpha = 0.22f)
-                                    selectionEnabled && (i == selectedIndex || largeSelectionReadout) -> color
+                                    !selectionEnabled || i == selectedIndex || largeSelectionReadout ||
+                                        selectedIndex < 0 -> color
                                     else -> unselectedColor
-                                },
-                                topLeft = Offset(seg.cx - barWidth / 2f, seg.top),
-                                size = androidx.compose.ui.geometry.Size(barWidth, h - seg.top),
-                                cornerRadius = minOf(barCornerRadius, (h - seg.top) / 4f).let {
-                                    androidx.compose.ui.geometry.CornerRadius(it, it)
                                 },
                             )
                             if (selectionEnabled && i == selectedIndex && values.getOrNull(i)?.isFinite() == true) drawLine(
-                                color, Offset(seg.cx, seg.top), Offset(seg.cx, if (largeSelectionReadout) 62.dp.toPx() else 0f),
-                                strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+                                Palette.hairlineStrong, Offset(seg.cx, seg.top), Offset(seg.cx, if (largeSelectionReadout) 62.dp.toPx() else 0f),
+                                strokeWidth = 1.dp.toPx(),
                             )
                             if (showValueLabels && values.getOrNull(i)?.isFinite() == true) {
                                 val label = numberFormat.format(clean[i])
@@ -995,21 +951,21 @@ fun BarChart(
                         if (selectionEnabled && readoutIndex in clean.indices &&
                             selectedRaw != null && selectedRaw.isFinite()
                         ) {
-                            drawContext.canvas.nativeCanvas.apply {
-                                if (largeSelectionReadout) {
+                            if (largeSelectionReadout) {
+                                barLabelPaint.color = Palette.textPrimary.toArgb()
+                                drawContext.canvas.nativeCanvas.apply {
                                     drawText(cleanSelectionLabels?.getOrNull(readoutIndex).orEmpty(), 0f, 22.dp.toPx(), barLabelPaint)
                                     drawText(formatValue?.invoke(clean[readoutIndex]) ?: numberFormat.format(clean[readoutIndex]), 0f, 50.dp.toPx(), barLabelPaint)
-                                } else drawText(
-                                    lineChartSelectionLabel(
-                                        // The CLEANED value, exactly as before, so no existing caller's
-                                        // label changes. The raw value only decides WHETHER to label.
-                                        value = clean[readoutIndex],
-                                        formatValue = formatValue,
-                                        pointLabel = cleanSelectionLabels?.getOrNull(readoutIndex),
-                                    ),
-                                    8f, 32f, barLabelPaint,
-                                )
-                            }
+                                }
+                            } else drawChartReadout(
+                                lineChartSelectionLabel(
+                                    // The CLEANED value; the raw one only decides WHETHER to label.
+                                    value = clean[readoutIndex],
+                                    formatValue = formatValue,
+                                    pointLabel = cleanSelectionLabels?.getOrNull(readoutIndex),
+                                ),
+                                bars[readoutIndex].cx, barLabelPaint,
+                            )
                         }
                     }
                 }
@@ -1148,15 +1104,8 @@ fun SegmentBar(
     })
 }
 
-private fun DrawScope.drawRoundedTrack(color: Color) {
-    drawLine(
-        color = color,
-        start = Offset(0f, size.height / 2f),
-        end = Offset(size.width, size.height / 2f),
-        strokeWidth = size.height,
-        cap = StrokeCap.Round,
-    )
-}
+private fun DrawScope.drawRoundedTrack(color: Color) =
+    drawSegment(color = color, left = 0f, width = size.width, height = size.height)
 
 private fun DrawScope.drawSegment(color: Color, left: Float, width: Float, height: Float) {
     val cap = (height / 2f).coerceAtMost(width / 2f)
@@ -1322,7 +1271,7 @@ fun pannedWindow(base: LongRange, deltaSeconds: Long, bounds: LongRange): LongRa
  * zoom + drag to pan (both clamped to [bounds]). Reports the settled window via [onWindowChange] so the
  * host can re-read at the new resolution. Empty-safe: with no points it draws a faint baseline.
  *
- * [timeTicks] (epochSec, "HH:mm") are drawn as dotted vertical gridlines under the curve, matching the
+ * [timeTicks] (epochSec, "HH:mm") are drawn as vertical gridlines under the curve, matching the
  * Today HR chart's axis convention. The matching labels render OUTSIDE this composable by the host.
  */
 @Composable
@@ -1334,7 +1283,7 @@ fun TimelineChart(
     color: Color,
     modifier: Modifier,
     onWindowChange: (LongRange) -> Unit,
-    // Round wall-clock (epochSec, "HH:mm") ticks, each drawn as a dotted gridline under the curve.
+    // Round wall-clock (epochSec, "HH:mm") ticks, each drawn as a gridline under the curve.
     // The matching labels render OUTSIDE this plot-height composable by the host. Empty = no gridlines.
     timeTicks: List<Pair<Long, String>> = emptyList(),
 ) {
@@ -1377,9 +1326,8 @@ fun TimelineChart(
                 }
             },
     ) {
-        // Dotted round-time gridlines, FIRST so the curve reads over them (matching OverviewHRChart z-order).
+        // Round-time gridlines, FIRST so the curve reads over them (matching OverviewHRChart z-order).
         if (timeTicks.isNotEmpty()) {
-            val gridDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f) }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (size.width <= 0f || size.height <= 0f) return@Canvas
                 timeTicks.forEach { (ts, _) ->
@@ -1389,17 +1337,15 @@ fun TimelineChart(
                             color = Palette.hairline,
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
-                            strokeWidth = 1f,
-                            pathEffect = gridDash,
+                            strokeWidth = 1.dp.toPx(),
                         )
                     }
                 }
             }
         }
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokePx = 2.5f
-            val topPad = strokePx + 4f
-            val bottomPad = strokePx + 4f
+            val topPad = ChartKit.inset.toPx()
+            val bottomPad = topPad
             if (vis.size < 2 || size.width <= 0f || size.height <= 0f) {
                 drawBaseline()
                 return@Canvas
@@ -1412,35 +1358,9 @@ fun TimelineChart(
             fun px(ts: Long): Float = ((ts - windowStart).toFloat() / span) * size.width
             fun py(v: Double): Float = topPad + ((maxV - v) / range).toFloat() * usable
 
-            val linePath = Path().apply {
-                moveTo(px(vis.first().ts), py(vis.first().value))
-                for (i in 1 until vis.size) lineTo(px(vis[i].ts), py(vis[i].value))
-            }
-            // Soft gradient fill under the curve.
-            val fillPath = Path().apply {
-                moveTo(px(vis.first().ts), size.height)
-                lineTo(px(vis.first().ts), py(vis.first().value))
-                for (i in 1 until vis.size) lineTo(px(vis[i].ts), py(vis[i].value))
-                lineTo(px(vis.last().ts), size.height)
-                close()
-            }
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        color.copy(alpha = StrandAlpha.chartFillStrong),
-                        color.copy(alpha = StrandAlpha.chartFillSoft),
-                        Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = size.height,
-                ),
-            )
-            drawPath(
-                path = linePath,
-                color = color,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
+            val pts = vis.map { Offset(px(it.ts), py(it.value)) }
+            drawPath(path = smoothArea(pts, size.height), brush = ChartKit.fill(color, size.height))
+            drawPath(path = smoothLine(pts), color = color, style = chartStroke())
         }
     }
 }

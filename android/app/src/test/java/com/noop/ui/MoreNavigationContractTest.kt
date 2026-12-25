@@ -7,14 +7,9 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Pins the Android More-page navigation contract. More is a real NavHost destination, so each row must
- * push its destination onto the current stack. Treating a row like a bottom-tab switch pops More back to
- * Today before opening the destination, which makes Android Back skip More entirely.
- *
- * This source audit is deliberately paired with the existing navigation wiring: it proves every generated
- * [MoreRow] still flows through the shared push callback while the actual bottom bar retains the separate
- * top-level state-save/restore policy. It follows the source-locating pattern used by
- * [ResolvedSeriesCallSiteAuditTest].
+ * Every link in the app, a More row and a bottom tab alike, goes through the one [open] call, whose Back
+ * behaviour [BackNavigationTest] covers. The app used to have a second way that cleared the stack down to
+ * Today, which made Back skip the screen a link was on; this keeps it from coming back.
  */
 class MoreNavigationContractTest {
 
@@ -29,26 +24,18 @@ class MoreNavigationContractTest {
     }
 
     @Test
-    fun moreRowsPushWhileBottomTabsRemainTopLevel() {
+    fun everyLinkUsesTheOneWayToOpenAScreen() {
         val sourceFile = appRootSource()
         assumeTrue("AppRoot.kt not reachable from ${System.getProperty("user.dir")}", sourceFile != null)
         val source = sourceFile!!.readText().replace(Regex("\\s+"), " ")
 
+        assertTrue(source.contains("MoreScreen(onNavigate = { nav.open(it) })"))
+        assertTrue(source.contains("MoreRow(dest = dest, onClick = { onNavigate(dest.route) })"))
+        assertFalse("nothing may clear the stack", source.contains("popUpTo("))
+        assertFalse("nothing may bypass open()", source.contains("nav.navigate("))
         assertTrue(
-            "More destinations must be pushed so Back returns to More",
-            source.contains("MoreScreen(onNavigate = { nav.navigate(it) })"),
-        )
-        assertFalse(
-            "More destinations must not clear the stack through navigateTopLevel",
-            source.contains("MoreScreen(onNavigate = { nav.navigateTopLevel(it) })"),
-        )
-        assertTrue(
-            "Every generated More row must keep using the shared navigation callback",
-            source.contains("MoreRow(dest = dest, onClick = { onNavigate(dest.route) })"),
-        )
-        assertTrue(
-            "Bottom-tab selections must retain top-level state save/restore",
-            source.contains("if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)"),
+            "an undeclared argument makes open() treat every metric's detail as the same screen",
+            source.contains("arguments = listOf(navArgument(\"key\")"),
         )
     }
 }

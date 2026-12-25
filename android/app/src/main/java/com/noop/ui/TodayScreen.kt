@@ -1361,7 +1361,7 @@ fun TodayScreen(
         // FIX 6 (compactness): the liquid Today matches the iOS Today's tight `VStack(spacing: 12)` section
         // rhythm rather than the app-wide 20dp row gap, so the whole screen reads as compact/slick as iOS.
         // Scoped to this scaffold — no other screen's rhythm changes.
-        rowSpacing = 12.dp,
+        rowSpacing = Metrics.space16,
         // #today-layout (hold-to-drag): the hoisted list state the section drag reads (layoutInfo/scrollBy).
         listState = todayListState,
         // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky sits
@@ -1403,12 +1403,6 @@ fun TodayScreen(
             val keyDate = runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: selectedDay
             keyDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
         }
-        // #486: header + wordmark + Arrange fold into ONE compact top cluster. Previously the decorative
-        // "N O O P" wordmark and the pinned "Arrange" affordance were each their own full-width list item,
-        // so the scaffold's 12dp rowSpacing left two near-empty sky bands stacked under the header ("empty
-        // space below NOOP"). Grouping them here removes those section gaps: the wordmark hangs 2dp under
-        // the title, and Arrange rides the SAME row as the wordmark (wordmark dead-centre, Arrange trailing)
-        // instead of claiming its own band.
         Column(
             modifier = Modifier.fillMaxWidth().staggeredAppear(0),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1435,59 +1429,8 @@ fun TodayScreen(
                 onQuickActions = onQuickActions,
                 onOpenSettings = onOpenSettings,
                 onOpenDevices = onOpenDevices,
+                ink = if (showDayCycleBackground) Color.White else Palette.textPrimary,
             )
-            // WORDMARK (iOS LiquidWordmark parity): a subtle centred "N O O P" @ ~50% opacity, with a
-            // tap easter egg. Still shares its row with the customization control, as #486 intended,
-            // but in a slot of its own rather than underneath it.
-            //
-            // #2110: the wordmark and the control used to share this row as a BOX (#486), wordmark centred
-            // and the control aligned CenterEnd. A Box stacks its children, so nothing reserved space or
-            // shortened the wordmark — the two simply overlapped once the control grew wide enough to reach
-            // the centre. #2010 grew it (icon + label + padding + a frosted pill) and the trailing "P"
-            // disappeared underneath it, worse per locale since the label runs 3 chars in zh to 13 in fr
-            // against the 9 it was eyeballed at.
-            //
-            // A ROW with equal fixed gutters instead of a Box: the leading Spacer mirrors the trailing
-            // control exactly, so the wordmark stays optically centred while owning the space BETWEEN them.
-            // Overlap is now unexpressible at any label width, in any locale, because the two occupy
-            // different slots rather than the same one.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // #2169: the balancing spacer becomes the control, but ONLY while there is something to
-                // connect. A permanently visible control has to explain itself; one that appears exactly
-                // when the strap is away says what it is for by being there, and cannot be read as a
-                // reload button on a screen that never reloads. Connected, it goes back to being a
-                // spacer, so the wordmark is centred by the same control-sized gutter either way and
-                // nothing moves as the strap comes and goes.
-                //
-                // Scanning counts as needed: a scan running means not yet connected, and hiding the
-                // control mid-attempt would take away the only in-progress signal the header has.
-                // The SLOT is permanent and only the control inside it fades, rather than swapping the
-                // two. A 4.0 that is dropping and auto-reconnecting flips `connected` repeatedly, and an
-                // instant swap turns that into a blinking icon beside the wordmark; a fade reads as a
-                // pulse instead. Keeping the gutter itself always present also means the wordmark cannot
-                // shift even mid-transition, which an if/else between a control and a spacer allows.
-                val scanAffordance by animateFloatAsState(
-                    targetValue = if (liveSnap.connected) 0f else 1f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                )
-                Box(
-                    modifier = Modifier.size(HeaderClusterControl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (scanAffordance > 0.01f) {
-                        Box(modifier = Modifier.graphicsLayer { alpha = scanAffordance }) {
-                            RescanDisc(scanning = liveSnap.scanning, onClick = requestScan)
-                        }
-                    }
-                }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    LiquidWordmark()
-                }
-                CustomizeDisc(onClick = { showLayoutEditor = true })
-            }
             // The reply to a tap that went nowhere. Wording comes from the BLE layer, the same text
             // Live and Onboarding show, so this adds no copy of its own.
             scanHint?.let { hint ->
@@ -1642,7 +1585,10 @@ fun TodayScreen(
         // neighbours as it crosses their centres (the screen-level frame loop also auto-scrolls at the
         // viewport edges and keeps swapping while it does), and the order persists on drop. The stagger
         // index follows the section's live position.
-        sectionOrder.filterNot { it in hiddenSections }.forEach { section ->
+        sectionOrder.filterNot {
+            // A running session is always reachable, even with its section hidden.
+            it in hiddenSections && !(it == TodaySection.LIVE_SESSION && activeLiveSession != null)
+        }.forEach { section ->
             // Entrance stagger keyed on the section's FIXED default position, not its live position: the
             // stagger only matters on first appearance (staggeredAppear latches), and a live-position
             // stagger changes every moved section's content lambda on every mid-drag swap — recomposing
@@ -1964,6 +1910,15 @@ fun TodayScreen(
                 strapBatteryEstimate = if (liveSnap.connected && activeIsWhoop) batteryEstimateText else null,
                 expanded = sourcesExpanded,
                 onToggle = { sourcesExpanded = !sourcesExpanded },
+            )
+        }
+        item {
+            NoopButton(
+                text = uiString(R.string.today_customize_title),
+                onClick = { showLayoutEditor = true },
+                leadingIcon = Icons.Filled.Tune,
+                kind = NoopButtonKind.Tertiary,
+                fullWidth = true,
             )
         }
     }
@@ -2358,7 +2313,7 @@ private fun TodayCardDismissButton(onClick: () -> Unit, modifier: Modifier = Mod
  * buttons follow. No spinner: the sync chip two controls away is already the thing that reports state.
  */
 @Composable
-private fun RescanDisc(scanning: Boolean, onClick: () -> Unit) {
+private fun RescanDisc(scanning: Boolean, ink: Color, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -2366,7 +2321,7 @@ private fun RescanDisc(scanning: Boolean, onClick: () -> Unit) {
             .liquidPress(interaction)
             .clip(CircleShape)
             // The same translucent-white disc its siblings use: part of the header, not a call to action.
-            .background(Color.White.copy(alpha = if (scanning) 0.08f else 0.16f))
+            .background(ink.copy(alpha = if (scanning) 0.05f else 0.10f))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -2384,58 +2339,14 @@ private fun RescanDisc(scanning: Boolean, onClick: () -> Unit) {
             // so the same action now looks the same everywhere it appears.
             if (scanning) Icons.Filled.BluetoothSearching else Icons.Filled.Bluetooth,
             contentDescription = null,
-            tint = Color.White.copy(alpha = if (scanning) 0.45f else 1f),
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
-
-/** Customize Today (#2110): section order and visibility, on the trailing edge of the wordmark row.
- *
- *  Icon-only at the shared header-control size. The glyph and the accessibility-label-instead-of-text
- *  treatment are iOS's (`slider.horizontal.3` in a `nativeLiquidGlassHeaderButton`), but the PLACEMENT
- *  deliberately is not: iOS keeps this in the header control cluster, and Android cannot afford it
- *  there. See the cluster comment in `LiquidTodayHeader` — Android's cluster already carries a sync
- *  chip iOS has no equivalent of, and lacks iOS's measured title fade, so a control added there is
- *  width taken straight from the day title.
- *
- *  Icon-only is what answers BOTH reports: it still reads as a control (#2008 found the old tertiary
- *  text unreadable as one) while no longer out-shouting the hero rings (#2110), and dropping the
- *  visible label retires the locale-width problem, since the word ran 3 characters in zh to 13 in fr.
- *
- *  No new string: the existing "Customize Today" title is the accessibility label, so this ships in
- *  every locale that already had it. */
-@Composable
-private fun CustomizeDisc(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            // Level with the avatar / + / battery ring (shared size), so the cluster reads as one row.
-            .size(HeaderClusterControl)
-            .liquidPress(interaction)
-            .clip(CircleShape)
-            // The same translucent-white disc the + uses, rather than the frosted card surface #2010
-            // reached for: the point is to look like its siblings, not like a call to action.
-            .background(Color.White.copy(alpha = 0.16f))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = uiString(R.string.today_customize_title) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Filled.Tune,
-            contentDescription = null,
-            tint = Color.White,
+            tint = ink.copy(alpha = if (scanning) 0.45f else 1f),
             modifier = Modifier.size(16.dp),
         )
     }
 }
 
 @Composable
-private fun QuickActionDisc(onClick: () -> Unit) {
+private fun QuickActionDisc(ink: Color, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -2445,7 +2356,7 @@ private fun QuickActionDisc(onClick: () -> Unit) {
             .clip(CircleShape)
             // A translucent-white disc so the + reads on the day-of-sky like the rest of the liquid cluster,
             // with a crisp white glyph. Mirrors iOS LiquidAddButton (a "plus" on Circle().fill(.white@0.16)).
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(ink.copy(alpha = 0.10f))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -2457,7 +2368,7 @@ private fun QuickActionDisc(onClick: () -> Unit) {
         Icon(
             Icons.Filled.Add,
             contentDescription = null,
-            tint = Color.White,
+            tint = ink,
             modifier = Modifier.size(16.dp),
         )
     }
@@ -2576,6 +2487,8 @@ private fun LiquidTodayHeader(
     onQuickActions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDevices: () -> Unit,
+    /** White over the optional sky, the theme's own ink on the plain page. */
+    ink: Color,
     modifier: Modifier = Modifier,
 ) {
     var showPicker by remember { mutableStateOf(false) }
@@ -2633,18 +2546,15 @@ private fun LiquidTodayHeader(
         ) {
             Text(
                 dayTitle,
-                // ~28sp Bold rounded, matching iOS `StrandFont.rounded(28)`. A soft shadow so it reads on the
-                // day-of-sky. NoopType.number is the house tabular sans; Bold at 28 is the display day title.
-                style = NoopType.number(28f, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.4f), offset = Offset(0f, 1f), blurRadius = 10f)),
-                color = Color.White,
+                style = NoopType.title1,
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 humanDate,
-                style = NoopType.caption.copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.35f), offset = Offset(0f, 1f), blurRadius = 8f)),
-                color = Color.White.copy(alpha = 0.78f),
+                style = NoopType.subhead,
+                color = ink.copy(alpha = 0.7f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2689,7 +2599,7 @@ private fun LiquidTodayHeader(
             }
             // (b) Quick-add (+), the accented primary. Mirrors iOS's LiquidAddButton (a glyph on a translucent
             // disc → the quick-actions menu). Sized to match the rest of the liquid cluster (shared HeaderClusterControl).
-            QuickActionDisc(onClick = onQuickActions)
+            QuickActionDisc(ink = ink, onClick = onQuickActions)
             // (c) Active-device battery ring showing the % (iOS LiquidBatteryButton). Tap → Devices.
             // Not drawn when the active device is neither the strap nor a ring with a charge of its own to
             // show: an empty "Strap battery" ring under a streaming ring is a control asserting something
@@ -2698,10 +2608,12 @@ private fun LiquidTodayHeader(
             // whose number it held.
             when (battery) {
                 HeaderBatteryDisplay.State.NotActiveDevice -> Unit
+                // No charge to show while the strap is away, so its place offers what helps: connecting it.
                 HeaderBatteryDisplay.State.Offline, HeaderBatteryDisplay.State.Pending ->
-                    LiquidBatteryRing(batteryPct = null, isRing = false, onClick = onOpenDevices)
+                    if (onRescan != null) RescanDisc(scanning = scanning, ink = ink, onClick = onRescan)
+                    else LiquidBatteryRing(batteryPct = null, isRing = false, ink = ink, onClick = onOpenDevices)
                 is HeaderBatteryDisplay.State.Charge ->
-                    LiquidBatteryRing(batteryPct = battery.pct, isRing = battery.isRing, onClick = onOpenDevices)
+                    LiquidBatteryRing(batteryPct = battery.pct, isRing = battery.isRing, ink = ink, onClick = onOpenDevices)
             }
         }
     }
@@ -2839,7 +2751,7 @@ private fun ChipCapsule(
  *  device in the label — "Strap battery" over a ring's charge would be the #2208 misattribution again, in
  *  the label instead of the number. Tap → Devices. Mirrors the iOS liquid header battery ring. */
 @Composable
-private fun LiquidBatteryRing(batteryPct: Double?, isRing: Boolean, onClick: () -> Unit) {
+private fun LiquidBatteryRing(batteryPct: Double?, isRing: Boolean, ink: Color, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val label = batteryPct?.let {
         uiString(if (isRing) R.string.today_ring_battery_percent else R.string.today_strap_battery_percent, it.roundToInt())
@@ -2849,9 +2761,7 @@ private fun LiquidBatteryRing(batteryPct: Double?, isRing: Boolean, onClick: () 
             .size(HeaderClusterControl)
             .liquidPress(interaction)
             .clip(CircleShape)
-            // A translucent near-black disc + faint white rim, matching iOS (rgba(10,11,16,.5) + white@.15).
-            .background(Color(red = 10f / 255f, green = 11f / 255f, blue = 16f / 255f, alpha = 0.5f))
-            .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape)
+            .background(ink.copy(alpha = 0.06f))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -2873,7 +2783,7 @@ private fun LiquidBatteryRing(batteryPct: Double?, isRing: Boolean, onClick: () 
                 val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
                 // Track.
                 drawArc(
-                    color = Color.White.copy(alpha = 0.10f),
+                    color = ink.copy(alpha = 0.10f),
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -2895,81 +2805,14 @@ private fun LiquidBatteryRing(batteryPct: Double?, isRing: Boolean, onClick: () 
             Text(
                 uiString(R.string.l10n_today_screen_pct_roundtoint_05ba4549, pct.roundToInt()),
                 style = NoopType.number(9f, weight = FontWeight.Bold),
-                color = Color.White.copy(alpha = 0.9f),
+                color = ink.copy(alpha = 0.9f),
             )
         } else {
             Icon(
                 Icons.AutoMirrored.Filled.BatteryUnknown,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.5f),
+                tint = ink.copy(alpha = 0.5f),
                 modifier = Modifier.size(15.dp),
-            )
-        }
-    }
-}
-
-// MARK: - NOOP wordmark (iOS LiquidWordmark parity — centred, with a tap easter egg)
-//
-// The subtle "N O O P" wordmark that sits on the sky between the header and the hero. Built as a row of
-// letters (not one tracked string, which adds a trailing gap after the last glyph and pushes the word
-// off-centre), so it sits DEAD centre, white @ ~50% opacity. A tap plays one of several random one-shot
-// animations — wiggle / shake / flip / spin / bounce / jelly squash. Mirrors iOS LiquidWordmark.
-
-@Composable
-private fun LiquidWordmark() {
-    val reduced = rememberReduceMotion()
-    var rot by remember { mutableStateOf(0f) }        // z-rotation (wiggle / spin)
-    var scaleX by remember { mutableStateOf(1f) }     // horizontal scale (jelly squash)
-    var scaleY by remember { mutableStateOf(1f) }     // vertical scale (bounce / jelly)
-    var dx by remember { mutableStateOf(0f) }         // horizontal offset (shake)
-    var egg by remember { mutableIntStateOf(0) }      // which egg to play (drives the LaunchedEffect)
-
-    val view = LocalView.current
-    val animRot by animateFloatAsState(rot, tween(durationMillis = if (reduced) 0 else 520), label = uiString(R.string.l10n_today_screen_wordmark_rot_21de874b))
-    val animScaleX by animateFloatAsState(scaleX, tween(durationMillis = if (reduced) 0 else 380), label = uiString(R.string.l10n_today_screen_wordmark_sx_68fa7b60))
-    val animScaleY by animateFloatAsState(scaleY, tween(durationMillis = if (reduced) 0 else 380), label = uiString(R.string.l10n_today_screen_wordmark_sy_7b8bd743))
-    val animDx by animateFloatAsState(dx, tween(durationMillis = if (reduced) 0 else 420), label = uiString(R.string.l10n_today_screen_wordmark_dx_d428284f))
-
-    // On each tap, kick a value to an extreme then settle it back so the animateFloatAsState eases through
-    // to rest — a natural wobble without hand-authored keyframes. Six variants, chosen at random per tap.
-    LaunchedEffect(egg) {
-        if (egg == 0) return@LaunchedEffect
-        when ((0..5).random()) {
-            0 -> { rot = -12f; kotlinx.coroutines.delay(90); rot = 0f }            // wiggle
-            1 -> { dx = -12f; kotlinx.coroutines.delay(90); dx = 0f }              // shake
-            2 -> { rot += 360f }                                                    // spin
-            3 -> { scaleX = 1.28f; scaleY = 1.28f; kotlinx.coroutines.delay(90); scaleX = 1f; scaleY = 1f } // bounce
-            4 -> { scaleX = 1.35f; scaleY = 0.7f; kotlinx.coroutines.delay(90); scaleX = 1f; scaleY = 1f }  // jelly
-            else -> { rot += 360f }                                                 // flip (spin twin)
-        }
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                egg += 1
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
-            .graphicsLayer {
-                rotationZ = animRot
-                this.scaleX = animScaleX
-                this.scaleY = animScaleY
-                translationX = animDx
-            }
-            .clearAndSetSemantics {}, // decorative wordmark — invisible to TalkBack
-        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        "NOOP".forEach { ch ->
-            Text(
-                ch.toString(),
-                style = NoopType.number(16f, weight = FontWeight.Bold)
-                    .copy(shadow = Shadow(color = Color.Black.copy(alpha = 0.25f), offset = Offset(0f, 1f), blurRadius = 6f)),
-                color = Color.White.copy(alpha = 0.5f),
             )
         }
     }
@@ -3293,7 +3136,7 @@ private fun HeroRingColumn(
             // the complete fixed score-column width prevents longer translations (for example ERHOLUNG)
             // from pushing the third column right or being clipped at the screen edge.
             AutoSizeValue(
-                text = domainLabel.uppercase(),
+                text = domainLabel,
                 style = NoopType.overline,
                 color = Palette.textSecondary,
                 modifier = Modifier
@@ -3493,7 +3336,7 @@ private fun SynthesisHeroCard(
             val todayRecovery = day?.recovery
             StatePill(
                 title = if (todayRecovery != null) uiString(R.string.today_score_solid)
-                else uiString(R.string.score_state_title_calibrating).uppercase(),
+                else uiString(R.string.score_state_title_calibrating),
                 tone = if (todayRecovery != null) StrandTone.Accent else StrandTone.Neutral,
             )
         }
@@ -3627,7 +3470,7 @@ private fun ReadinessHeroPill(word: String, level: ReadinessEngine.Level, onTap:
             .semantics { contentDescription = uiString(R.string.l10n_today_screen_readiness_word_749b3330, word) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(word.uppercase(), style = NoopType.overline, color = tone)
+        Text(word, style = NoopType.overline, color = tone)
     }
 }
 
@@ -3926,8 +3769,8 @@ private fun TodayEditAction(
             )
             Spacer(Modifier.width(Metrics.space4))
             Text(
-                uiString(R.string.l10n_today_screen_edit_5301648d).uppercase(Locale.getDefault()),
-                style = NoopType.overline.copy(letterSpacing = 0.4.sp),
+                uiString(R.string.l10n_today_screen_edit_5301648d),
+                style = NoopType.subhead,
                 color = Palette.accent,
             )
         }
@@ -4618,10 +4461,9 @@ private fun DashboardCardRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            // iOS: overline 11 / +1.0 tracking, textPrimary.
             Text(
-                uiString(card.titleRes).uppercase(),
-                style = NoopType.overline.copy(fontSize = 11.sp, letterSpacing = 1.0.sp),
+                uiString(card.titleRes),
+                style = NoopType.subhead,
                 color = Palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -5196,7 +5038,11 @@ private fun LazyItemScope.TodayReorderableSection(
                         scaleX = 1.01f
                         scaleY = 1.01f
                     }
+                } else if (drag.key == null) {
+                    Modifier
                 } else {
+                    // Only while something is being dragged: sections also change height as their data loads,
+                    // and animating THAT slid them across each other on every launch.
                     // Non-dragged sections animate to their new slot as the lifted card crosses them — a
                     // calm, deterministic ease (the default placement spring read abrupt when a tall card
                     // displaced a short one; first on-device feedback).
@@ -5311,8 +5157,9 @@ private fun TodayLayoutEditorDialog(
                     TextButton(
                         onClick = {
                             shown.clear()
-                            shown.addAll(TodaySection.defaultOrder)
+                            shown.addAll(TodaySection.defaultOrder - TodaySection.defaultHidden.toSet())
                             hidden.clear()
+                            hidden.addAll(TodaySection.defaultHidden)
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = Palette.textSecondary),
                     ) { Text(uiString(R.string.l10n_today_screen_reset_44c57abd), style = NoopType.body) }
@@ -5962,7 +5809,7 @@ private fun MetricGrid(
     // mini-graph tracks the Rest SCORE rather than raw sleep minutes (#614 follow-up). Other tiles still
     // read their series off `w` (the DailyMetric windows).
     restSpark: List<Double> = emptyList(),
-    enabledMetrics: List<KeyMetric> = KeyMetric.defaultOrder,
+    enabledMetrics: List<KeyMetric> = KeyMetric.defaultSelection,
     isToday: Boolean = false,
     // #1164: today's Rest is provisional while the strap has banked records not yet offloaded — the Rest
     // tile shows "Pending sync" instead of a number that will change. Past days are final.
@@ -6209,7 +6056,6 @@ private fun MetricGrid(
                 rowTiles.forEach { (metric, tile) ->
                     LiquidKeyTile(
                         tile,
-                        icon = keyMetricIcon(metric),
                         detailed = detailed,
                         windowDays = windowDays,
                         onClick = tapFor(metric),
@@ -6269,40 +6115,18 @@ private data class KeyTileData(
     val spark: List<Double> = emptyList(),
 )
 
-/** The per-metric glyph shown beside a Key-Metric tile's label — the Android twin of iOS
- *  `LiquidTodayView.keyMetricIcon`, using Material equivalents of its SF Symbols: heart / bolt / moon /
- *  trend line / heart-monitor / drop / air (≈lungs) / walk / scale / flame. Tinted to the tile colour at
- *  render, so the icon reads as the same signal as the bar. */
-private fun keyMetricIcon(metric: KeyMetric): ImageVector = when (metric) {
-    KeyMetric.CHARGE -> Icons.Filled.Favorite
-    KeyMetric.EFFORT -> Icons.Filled.Bolt
-    KeyMetric.REST -> Icons.Filled.Bedtime
-    KeyMetric.HRV -> Icons.Filled.Timeline
-    KeyMetric.RESTING_HR -> Icons.Filled.MonitorHeart
-    KeyMetric.BLOOD_OXYGEN -> Icons.Filled.WaterDrop
-    KeyMetric.RESPIRATORY -> Icons.Filled.Air
-    KeyMetric.STEPS -> Icons.AutoMirrored.Filled.DirectionsWalk
-    KeyMetric.WEIGHT -> Icons.Filled.MonitorWeight
-    KeyMetric.CALORIES -> Icons.Filled.LocalFireDepartment
-    // Same glyph the sibling "Your Cards" tile (DashboardCard.SKIN_TEMP) already uses.
-    KeyMetric.SKIN_TEMP -> Icons.Filled.Thermostat
-}
-
 /**
- * One iOS `ktile`: a compact 3-column tile — a 9sp / +1.2 overline label, the value (number 17) + small
- * unit (caption), and a thin 8dp [LiquidTube] fill bar tinted [KeyTileData.tint] to [KeyTileData.frac].
- * Flat surfaceRaised fill + a 16dp-corner hairline (iOS ktile background), padding 12h / 11v. Replaces the
- * old tall 2-column SparkStatTile. A No-Data value dims and the tube reads empty.
+ * One compact metric tile: what it is, and its value. No fill bar: a reading like HRV has no "full", so a
+ * bar beside it only looked like a score. A No-Data value dims.
  *
  * [detailed] (the #251 editor's "Detailed tiles" switch): the tile grows a trend [Sparkline] in the
- * metric's tint under the fill bar — taller/squarer, per the tester mock — over the editor's [windowDays]
+ * metric's tint over the editor's [windowDays]
  * window (7 / 14 / 30). A metric with no windowed series (Steps/Weight/Calories) or fewer than two points
- * stays tube-only, so no tile ever draws a fake flat line.
+ * shows its value alone, so no tile ever draws a fake flat line.
  */
 @Composable
 private fun LiquidKeyTile(
     data: KeyTileData,
-    icon: ImageVector,
     detailed: Boolean = false,
     windowDays: Int = 14,
     onClick: (() -> Unit)? = null,
@@ -6329,32 +6153,17 @@ private fun LiquidKeyTile(
             .semantics { contentDescription = uiString(R.string.l10n_today_screen_data_label_data_value_data_unit_27f6fd6b, data.label, displayValue, data.unit).trim() },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // iOS ktile parity: a small metric glyph before the overline label, tinted to the tile colour at
-        // 0.72 opacity (LiquidTodayView `Image(systemName:).foregroundStyle(tint.opacity(0.72))`). Decorative
-        // — the tile's own semantics already announce the label/value, so the icon is contentDescription-null.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = data.tint.copy(alpha = 0.72f),
-                modifier = Modifier.size(12.dp),
-            )
-            Text(
-                data.label.uppercase(),
-                style = NoopType.overline.copy(fontSize = 9.sp, letterSpacing = 1.2.sp),
-                color = Palette.textTertiary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Text(
+            data.label,
+            style = NoopType.caption,
+            color = Palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 displayValue,
-                style = NoopType.number(17f),
+                style = NoopType.number(20f),
                 color = if (hasValue) Palette.textPrimary else Palette.textTertiary,
                 maxLines = 1,
             )
@@ -6362,7 +6171,7 @@ private fun LiquidKeyTile(
                 Text(
                     uiString(R.string.l10n_today_screen_data_unit_c768ef8c, data.unit),
                     style = NoopType.caption,
-                    color = Palette.textPrimary,
+                    color = Palette.textSecondary,
                     maxLines = 1,
                 )
             }
@@ -6380,17 +6189,9 @@ private fun LiquidKeyTile(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // Detailed rows are height-equalised (fillMaxHeight): pin the bar + graph to the bottom edge so a
-        // graph-less tile's bar lines up with its neighbours' bars rather than floating mid-card.
+        // Detailed rows share one height, so the graphs line up along the bottom.
         if (detailed) Spacer(Modifier.weight(1f))
-        LiquidTube(
-            frac = data.frac ?: 0.0,
-            tint = data.tint,
-            height = 8.dp,
-            animated = false,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        // Detailed tiles: the windowed trend graph under the bar (same Sparkline leaf the Sleep tiles use,
+        // Detailed tiles: the windowed trend graph (same Sparkline leaf the Sleep tiles use,
         // at the shared tile spark height), tinted to the metric so the graph reads as the same signal.
         // Cap to the editor's chosen window (7 / 14 / 30) so "1 month" draws its full span; the w-based
         // series is already windowed, but calories/rest sparks run longer, so this trims them to match.
@@ -6402,8 +6203,6 @@ private fun LiquidKeyTile(
                     color = data.tint,
                     modifier = Modifier
                         .fillMaxWidth()
-                        // A touch more air between the fill bar and the graph (tester feedback: the two
-                        // read as one element when they nearly touch).
                         .padding(top = 6.dp)
                         .height(Metrics.sparkHeight),
                 )
@@ -6678,7 +6477,8 @@ private fun HeartRateTrendCard(
     // below reads the whole SELECTED window (#985) — the full day for Today, or the rolling last-N-hours
     // span — so it matches the subtitle and stays stable while you pinch around within that window.
     val visMax = visBpm.max().roundToInt()
-    val visAvg = visBpm.average().roundToInt()
+    // Halfway up the plot, where this label sits; the average itself is in the read-outs below.
+    val visMid = ((visBpm.min() + visBpm.max()) / 2.0).roundToInt()
     val visMin = visBpm.min().roundToInt()
 
     // Round wall-clock ticks for the RENDERED extent, shared by the gridlines (drawn inside
@@ -6728,7 +6528,7 @@ private fun HeartRateTrendCard(
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(uiString(R.string.l10n_today_screen_vismax_80b2c2fc, visMax), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
-                    Text(uiString(R.string.l10n_today_screen_visavg_8c9a4746, visAvg), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
+                    Text(uiString(R.string.l10n_today_screen_visavg_8c9a4746, visMid), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
                     Text(uiString(R.string.l10n_today_screen_vismin_5d665ceb, visMin), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
                 }
                 // The HR line, with the Overview marker layers (sleep band · Charge · Effort · sport
@@ -7002,9 +6802,8 @@ private fun OverviewHRChart(
     val n = bpm.size
 
     // Geometry constants copied verbatim from LineChart/pointsFor so overlay positions land on the curve.
-    val strokePx = 2.5f
-    val topPad = strokePx + 4f
-    val bottomPad = strokePx + 4f
+    val topPad = with(LocalDensity.current) { ChartKit.inset.toPx() }
+    val bottomPad = topPad
 
     // Plot pixel size, captured from the Box that wraps both the line and the overlay.
     var plotW by remember { mutableStateOf(0f) }
@@ -7083,9 +6882,8 @@ private fun OverviewHRChart(
         // puts it under the curve, exactly like iOS; the wake divider, Charge/Effort rules and glow end-cap
         // stay in the Canvas AFTER the line (iOS draws those marks after the LineMark too, so they read on
         // top). Only the fill moved; same geometry, same colours.
-        // Dotted round-time gridlines, FIRST so everything (band, curve, markers) reads over them.
+        // Round-time gridlines, FIRST so everything (band, curve, markers) reads over them.
         if (plotW > 0f && plotH > 0f && timeTicks.isNotEmpty()) {
-            val gridDash = remember { PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f) }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 timeTicks.forEach { (ts, _) ->
                     val frac = timestampFraction(bucketTimestamps, ts) ?: return@forEach
@@ -7094,8 +6892,7 @@ private fun OverviewHRChart(
                         color = Palette.hairline,
                         start = Offset(x, 0f),
                         end = Offset(x, size.height),
-                        strokeWidth = 1f,
-                        pathEffect = gridDash,
+                        strokeWidth = 1.dp.toPx(),
                     )
                 }
             }
@@ -7130,8 +6927,8 @@ private fun OverviewHRChart(
 
         // 2) Wake divider + dashed rules + glow end-cap, drawn in one Canvas ON TOP of the line.
         if (plotW > 0f && plotH > 0f) {
-            val dash = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f) }
-            val wakeDash = remember { PathEffect.dashPathEffect(floatArrayOf(3f, 3f), 0f) }
+            val dash = with(LocalDensity.current) { PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f) }
+            val wakeDash = with(LocalDensity.current) { PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()), 0f) }
             Canvas(modifier = Modifier.fillMaxSize()) {
                 // Wake divider: the sleep-to-day boundary, so the band reads even before Charge calibrates.
                 // On top of the line (matching iOS's wake RuleMark after the LineMark).
@@ -7141,7 +6938,7 @@ private fun OverviewHRChart(
                         color = Palette.sleepLight.copy(alpha = 0.5f),
                         start = Offset(sleepEndX, 0f),
                         end = Offset(sleepEndX, size.height),
-                        strokeWidth = 1f,
+                        strokeWidth = 1.dp.toPx(),
                         pathEffect = wakeDash,
                     )
                 }
@@ -7151,7 +6948,7 @@ private fun OverviewHRChart(
                         color = Palette.recoveryColor(recovery).copy(alpha = 0.85f),
                         start = Offset(chargeX.coerceIn(0f, size.width), 0f),
                         end = Offset(chargeX.coerceIn(0f, size.width), size.height),
-                        strokeWidth = 1.5f,
+                        strokeWidth = 1.5.dp.toPx(),
                         cap = StrokeCap.Round,
                         pathEffect = dash,
                     )
@@ -7163,7 +6960,7 @@ private fun OverviewHRChart(
                         color = Palette.effortTint(strain / StrainScorer.maxStrain).copy(alpha = 0.85f),
                         start = Offset(x, 0f),
                         end = Offset(x, size.height),
-                        strokeWidth = 1.5f,
+                        strokeWidth = 1.5.dp.toPx(),
                         cap = StrokeCap.Round,
                         pathEffect = dash,
                     )
@@ -7175,9 +6972,7 @@ private fun OverviewHRChart(
                     val lastX = size.width
                     val lastY = yForBpm(bpm.last())
                     val end = Offset(lastX.coerceIn(0f, size.width), lastY)
-                    drawCircle(color = Palette.metricRose.copy(alpha = 0.30f), radius = 9f, center = end)
-                    drawCircle(color = Palette.metricRose.copy(alpha = 0.65f), radius = 5.5f, center = end)
-                    drawCircle(color = Palette.tipCore, radius = 2.4f, center = end)
+                    drawChartDot(end, Palette.metricRose)
                 }
             }
 
@@ -8077,7 +7872,7 @@ private fun KeyMetricsEditorDialog(
     val shown = remember { mutableStateListOf<KeyMetric>().apply { addAll(initial) } }
     val hidden = remember {
         mutableStateListOf<KeyMetric>().apply {
-            addAll(KeyMetric.defaultOrder.filter { it !in initial })
+            addAll(KeyMetric.entries.filter { it !in initial })
         }
     }
 
@@ -8135,8 +7930,9 @@ private fun KeyMetricsEditorDialog(
                     TextButton(
                         onClick = {
                             shown.clear()
-                            shown.addAll(KeyMetric.defaultOrder)
+                            shown.addAll(KeyMetric.defaultSelection)
                             hidden.clear()
+                            hidden.addAll(KeyMetric.entries.filter { it !in KeyMetric.defaultSelection })
                             detailed = false
                             windowDays = 14
                         },

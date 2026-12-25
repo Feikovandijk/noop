@@ -452,7 +452,7 @@ private fun PoincarePlot(
                 color = axis,
                 start = Offset(inset, s - inset),
                 end = Offset(s - inset, inset),
-                strokeWidth = 1f,
+                strokeWidth = 1.dp.toPx(),
             )
 
             // The point cloud — small, semi-transparent dots so density reads as a cloud.

@@ -48,6 +48,10 @@ enum class TodaySection(val raw: String, @StringRes val titleRes: Int) {
             HERO, LIVE_SESSION, SYNTHESIS, KEY_METRICS, WORKOUTS, HEART_RATE, RECOVERY_VITALS, YOUR_CARDS,
             MENSTRUAL_CYCLE, JOURNAL, ADDED_CARDS,
         )
+
+        /** Hidden until the user adds them back in Customise. The vitals repeat the Key Metrics tiles, and
+         *  the coaching session's "Start" sat beside the one for workouts. */
+        val defaultHidden: List<TodaySection> = listOf(LIVE_SESSION, RECOVERY_VITALS)
     }
 }
 
@@ -70,7 +74,7 @@ object TodayLayoutPrefs {
         NoopPrefs.of(context).edit().putString(KEY_ORDER, encode(sections)).apply()
     }
 
-    /** The explicitly hidden sections in their editor order. Empty/unset means every section is visible. */
+    /** The hidden sections in their editor order. Unset means [TodaySection.defaultHidden]; empty means none. */
     fun hidden(context: Context): List<TodaySection> =
         decodeHidden(NoopPrefs.of(context).getString(KEY_HIDDEN, null))
 
@@ -114,12 +118,13 @@ object TodayLayoutPrefs {
     }
 
     /**
-     * Decode only explicitly hidden sections. Unknown tokens are ignored and duplicates collapsed. Missing
+     * Never saved (null) hides [TodaySection.defaultHidden]; a saved list is taken as it is. Unknown tokens are ignored and duplicates collapsed. Missing
      * entries stay visible, so a section added by a future release automatically surfaces.
      */
     fun decodeHidden(raw: String?): List<TodaySection> {
+        if (raw == null) return TodaySection.defaultHidden
         val hidden = LinkedHashSet<TodaySection>()
-        raw?.split(",")?.forEach { token -> TodaySection.fromRaw(token.trim())?.let(hidden::add) }
+        raw.split(",")?.forEach { token -> TodaySection.fromRaw(token.trim())?.let(hidden::add) }
         return hidden.toList()
     }
 

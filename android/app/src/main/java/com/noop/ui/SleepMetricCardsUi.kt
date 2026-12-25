@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.noop.analytics.SleepDebtLedger
 import com.noop.data.SleepSession
 import java.text.SimpleDateFormat
@@ -249,7 +250,7 @@ private fun DebtDeltaBars(ledger: SleepDebtLedger) {
                     color = centreColor,
                     start = Offset(0f, midY),
                     end = Offset(size.width, midY),
-                    strokeWidth = 1f,
+                    strokeWidth = 1.dp.toPx(),
                 )
                 deltas.forEachIndexed { i, d ->
                     val frac = (abs(d) / scale).toFloat().coerceIn(0f, 1f)
@@ -441,7 +442,7 @@ private fun StageRow(label: String, last: Double, typical: Double?, color: Color
                             color = Palette.textPrimary,
                             start = Offset(x, 0f),
                             end = Offset(x, size.height),
-                            strokeWidth = 2f,
+                            strokeWidth = 2.dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
@@ -1038,7 +1039,7 @@ internal fun SleepConsistencyCard(
                     .clip(RoundedCornerShape(Metrics.cornerSm))
                     .semantics { contentDescription = uiString(R.string.l10n_sleep_screen_sleep_consistency_nightly_bed_and_wake_14526f89) }
                     .drawBehind {
-                        val yAxisW = 52f
+                        val yAxisW = 36.dp.toPx()
                         val chartW = size.width - yAxisW
                         val chartH = size.height
 
@@ -1051,13 +1052,13 @@ internal fun SleepConsistencyCard(
                         val cornerPx = Metrics.cornerSm.toPx()
                         val paint = android.graphics.Paint().apply {
                             color = labelArgb
-                            textSize = 20f
+                            textSize = 10.sp.toPx()
                             isAntiAlias = true
                         }
                         val fm = paint.fontMetrics
                         gridHours.forEach { h ->
                             val y = (chartH * ((h - yMin) / yRange)).coerceIn(0f, chartH)
-                            drawLine(color = hairlineColor, start = Offset(yAxisW, y), end = Offset(size.width, y), strokeWidth = 1f)
+                            drawLine(color = hairlineColor, start = Offset(yAxisW, y), end = Offset(size.width, y), strokeWidth = 1.dp.toPx())
                             val baseline = (y - (fm.ascent + fm.descent) / 2f)
                                 .coerceIn(cornerPx - fm.ascent, chartH - fm.descent)
                             // Small left inset (4px) keeps the text off the very edge; at these clamped
@@ -1089,7 +1090,7 @@ internal fun SleepConsistencyCard(
                             val y = (chartH * ((h - yMin) / yRange)).coerceIn(0f, chartH)
                             var x = yAxisW
                             while (x < size.width) {
-                                drawLine(col.copy(alpha = 0.7f), Offset(x, y), Offset(minOf(x + dashLen, size.width), y), strokeWidth = 2f)
+                                drawLine(col.copy(alpha = 0.7f), Offset(x, y), Offset(minOf(x + dashLen, size.width), y), strokeWidth = 2.dp.toPx())
                                 x += dashLen + gapLen
                             }
                         }

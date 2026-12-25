@@ -33,7 +33,7 @@ class KeyMetricSkinTempTest {
     }
 
     @Test fun blankLayoutStillExcludesIt() {
-        // A fresh install (blank saved layout) decodes to defaultOrder, which must not have picked up
+        // A fresh install (blank saved layout) decodes to the default tiles, which must not have picked up
         // the new case — the whole point of adding it to `entries`/CaseIterable without touching
         // defaultOrder.
         assertTrue(KeyMetricPrefs.decodeEnabled("").none { it == KeyMetric.SKIN_TEMP })

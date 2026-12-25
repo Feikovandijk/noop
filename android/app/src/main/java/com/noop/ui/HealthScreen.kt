@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -554,7 +555,7 @@ private fun HealthContributorsSection(day: DailyMetric?) {
                 SectionHeader("Contributors", overline = "Recovery")
             }
             StatePill(
-                title = if (solid) "SOLID" else "CALIBRATING",
+                title = if (solid) uiString(R.string.today_confidence_solid) else uiString(R.string.today_confidence_calibrating),
                 tone = if (solid) StrandTone.Accent else StrandTone.Neutral,
             )
         }
@@ -1505,10 +1506,9 @@ private fun LiveHrTimeChart(
                 return@Canvas
             }
 
-            val strokePx = 2.5f
-            val topPad = strokePx + 4f
+            val topPad = ChartKit.inset.toPx()
             // Reserve a strip at the bottom for the time labels.
-            val axisHeight = 26f
+            val axisHeight = 20.dp.toPx()
             val plotBottom = (size.height - axisHeight).coerceAtLeast(1f)
             val usableH = (plotBottom - topPad).coerceAtLeast(1f)
 
@@ -1534,54 +1534,25 @@ private fun LiveHrTimeChart(
 
             val pts = samples.map { Offset(xFor(it.timeMs), yFor(it.bpm)) }
 
-            // Soft gradient fill under the curve (down to the plot baseline, above the axis strip).
-            val fillPath = Path().apply {
-                moveTo(pts.first().x, plotBottom)
-                lineTo(pts.first().x, pts.first().y)
-                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-                lineTo(pts.last().x, plotBottom)
-                close()
-            }
-            drawPath(
-                path = fillPath,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        color.copy(alpha = StrandAlpha.chartFillStrong),
-                        color.copy(alpha = StrandAlpha.chartFillSoft),
-                        Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = plotBottom,
-                ),
-            )
-
-            // The line itself.
-            val linePath = Path().apply {
-                moveTo(pts.first().x, pts.first().y)
-                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-            }
-            drawPath(
-                path = linePath,
-                color = color,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
+            drawPath(smoothArea(pts, plotBottom), brush = ChartKit.fill(color, plotBottom))
+            drawPath(smoothLine(pts), color = color, style = chartStroke())
 
             // Time x-axis: a faint baseline + evenly-spaced clock labels across the time span.
             drawLine(
                 color = Palette.hairline.copy(alpha = 0.4f),
                 start = Offset(0f, plotBottom),
                 end = Offset(size.width, plotBottom),
-                strokeWidth = 1f,
+                strokeWidth = 1.dp.toPx(),
                 cap = StrokeCap.Round,
             )
             val tickCount = 4
             drawContext.canvas.nativeCanvas.apply {
                 val paint = android.graphics.Paint().apply {
                     isAntiAlias = true
-                    textSize = 24f
+                    textSize = 11.sp.toPx()
                     this.color = Palette.textTertiary.toArgb()
                 }
-                val baselineY = size.height - 6f
+                val baselineY = size.height - 4.dp.toPx()
                 for (i in 0 until tickCount) {
                     val frac = i.toFloat() / (tickCount - 1)
                     val t = tMin + (tSpan * frac).toLong()
@@ -1603,7 +1574,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHrBaseline() {
         color = Palette.hairline.copy(alpha = StrandAlpha.subtleLine),
         start = Offset(0f, y),
         end = Offset(size.width, y),
-        strokeWidth = 1f,
+        strokeWidth = 1.dp.toPx(),
         cap = StrokeCap.Round,
     )
 }
@@ -1729,60 +1700,25 @@ private fun VitalTile(
 private fun TileSparkline(values: List<Double>, color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.clipToBounds()) {
         if (values.size < 2 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val strokePx = 2f
-        val pad = strokePx + 2f
+        val strokePx = ChartKit.sparkLine.toPx()
+        val pad = strokePx * 2f
         val usableH = (size.height - pad * 2).coerceAtLeast(1f)
         val lo = values.min()
         val hi = values.max()
         val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
         val n = values.size
-        fun xFor(i: Int): Float = if (n > 1) size.width * i / (n - 1) else 0f
+        fun xFor(i: Int): Float = if (n > 1) (size.width - pad) * i / (n - 1) else 0f
         fun yFor(v: Double): Float {
             val norm = ((v - lo) / span).toFloat().coerceIn(0f, 1f)
             return pad + (1f - norm) * usableH
         }
         val pts = values.mapIndexed { i, v -> Offset(xFor(i), yFor(v)) }
 
-        // Soft gradient fill under the curve.
-        val fillPath = Path().apply {
-            moveTo(pts.first().x, size.height)
-            lineTo(pts.first().x, pts.first().y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-            lineTo(pts.last().x, size.height)
-            close()
-        }
         drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    color.copy(alpha = StrandAlpha.chartFillSoft),
-                    Color.Transparent,
-                ),
-                startY = 0f,
-                endY = size.height,
-            ),
-        )
-
-        // The line, tinted lighter → full at the leading edge so it reads as building toward "now".
-        val linePath = Path().apply {
-            moveTo(pts.first().x, pts.first().y)
-            for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
-        }
-        drawPath(
-            path = linePath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(color.copy(alpha = 0.5f), color),
-                startX = 0f,
-                endX = size.width,
-            ),
+            smoothLine(pts), color = color,
             style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-
-        // Glowing "now" end-cap at the latest point: a soft halo + white core.
-        val end = pts.last()
-        drawCircle(color = color.copy(alpha = 0.30f), radius = 6f, center = end)
-        drawCircle(color = color.copy(alpha = 0.65f), radius = 3.5f, center = end)
-        drawCircle(color = Palette.tipCore, radius = 1.6f, center = end)
+        drawCircle(color = color, radius = strokePx * 1.6f, center = pts.last())
     }
 }
 

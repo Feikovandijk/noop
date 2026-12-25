@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -109,10 +110,8 @@ import kotlin.math.sin
 // neutral gold wash).
 
 /**
- * Paint the frosted-card surface (navy fill + faint diagonal accent wash + flat hairline
- * border, no shadow) behind the content. [tint] colours the wash + border bias; null uses a
- * near-neutral gold wash. Drawn with `drawBehind` so the animation/recomposition of the card's
- * content never reaches this surface subtree. Mirrors StrandDesign's FrostedCardSurface.
+ * Paint the card surface (flat fill, 1dp hairline, no shadow) behind the content. [tint] and
+ * [washStrength] are accepted for the call sites that name a domain and no longer change the surface.
  */
 /** App-wide card-surface opacity (0f = fully see-through, 1f = solid), driven by the "Card transparency"
  *  setting. Reactive (a mutableState) so the Settings slider live-previews; initialised from NoopPrefs at
@@ -135,46 +134,16 @@ fun Modifier.frostedCardSurface(
     // live-preview. Content drawn above the surface is unaffected, so numbers/labels stay readable.
     val op = CardAppearance.opacity
     this
-        // Elevation idiom: DARK is flat (the hairline + hue carry the edge). LIGHT raises the white card
-        // off the warm-paper canvas with a soft drop shadow — the hairline alone is too faint on paper.
-        .then(
-            if (Palette.isLight)
-                Modifier.shadow(elevation = (6f * op).dp, shape = RoundedCornerShape(cornerRadius), clip = false)
-            else Modifier
-        )
         .drawBehind {
             val radiusPx = cornerRadius.toPx()
             val corner = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx)
             val fill = Palette.surfaceRaised.copy(alpha = Palette.surfaceRaised.alpha * op)
             val border = Palette.hairline.copy(alpha = Palette.hairline.alpha * op)
 
-            if (tint == null) {
-                // NEUTRAL card (iOS FrostedCardSurface tint == nil): a FLAT raised surface — no vertical
-                // bevel gradient, no accent wash, and a PLAIN hairline border (no accent bias).
-                drawRoundRect(color = fill, cornerRadius = corner)
-                drawRoundRect(color = border, cornerRadius = corner, style = Stroke(width = 1.dp.toPx()))
-            } else {
-                // TINTED card (iOS parity, 2026-06-23 "synthesis has the old blue style"): a FLAT raised
-                // surface — the SAME WHOOP grey as the neutral card, NO navy bevel gradient — carrying only
-                // a whisper of the domain tint as a diagonal hue wash so it stays in the grey family.
-                // 1) Flat raised fill — identical to the neutral card.
-                drawRoundRect(color = fill, cornerRadius = corner)
-                // 2) Faint diagonal accent hue wash over the flat fill (matches iOS FrostedCardSurface ~0.05).
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.0f to tint.copy(alpha = 0.05f * washStrength * op),
-                            0.5f to tint.copy(alpha = 0.015f * washStrength * op),
-                            1.0f to Color.Transparent,
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(size.width, size.height),
-                    ),
-                    cornerRadius = corner,
-                )
-                // 3) Plain 1px hairline (no accent bias) — matches the neutral card.
-                drawRoundRect(color = border, cornerRadius = corner, style = Stroke(width = 1.dp.toPx()))
-            }
+            // One flat surface and one hairline, in both themes, whatever the domain. Colour belongs to the
+            // data on the card; a tinted card made every section compete for attention.
+            drawRoundRect(color = fill, cornerRadius = corner)
+            drawRoundRect(color = border, cornerRadius = corner, style = Stroke(width = 1.dp.toPx()))
         }
 }
 
@@ -255,12 +224,12 @@ fun SyncingHistoryNote(chunks: Int, modifier: Modifier = Modifier) {
     }
 }
 
-// MARK: - Overline label (ALL-CAPS, semibold, +0.8 tracking, secondary)
+// MARK: - Overline label (small, semibold, sentence case)
 
 @Composable
 fun Overline(text: String, modifier: Modifier = Modifier, color: Color = Palette.textSecondary) {
     Text(
-        text = text.uppercase(),
+        text = text,
         style = NoopType.overline,
         color = color,
         modifier = modifier,
@@ -276,21 +245,16 @@ fun SectionHeader(
     trailing: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        if (overline != null || trailing != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-            ) {
-                if (overline != null) Overline(overline, modifier = Modifier.weight(1f))
-                if (trailing != null) {
-                    Text(trailing, style = NoopType.footnote, color = Palette.textSecondary)
-                }
-            }
+    // The title leads. [overline] is context, so it sits under the title, small, instead of above it as a
+    // second heading; it is dropped when it only repeats the title.
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Metrics.space2)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = NoopType.headline, color = Palette.textPrimary, modifier = Modifier.weight(1f))
+            if (trailing != null) Text(trailing, style = NoopType.footnote, color = Palette.textSecondary)
         }
-        Text(title, style = NoopType.title2, color = Palette.textPrimary)
+        if (overline != null && !overline.equals(title, ignoreCase = true)) {
+            Text(overline, style = NoopType.footnote, color = Palette.textSecondary)
+        }
     }
 }
 
@@ -438,7 +402,7 @@ fun SourceBadge(text: String, tint: Color = Palette.accent, modifier: Modifier =
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text.uppercase(),
+            text = text,
             style = NoopType.overline.copy(fontSize = 10.sp, letterSpacing = 0.5.sp),
             color = tint,
             maxLines = 1,                      // #74: e.g. "ON-DEVICE" stays on one line, never wraps the hero
@@ -676,16 +640,8 @@ fun <T> SegmentedPillControl(
         items.forEach { item ->
             val selected = item == selection
             val itemEnabled = enabled(item)
-            // Selected segment is SELECTION CHROME → follows the accent: a gold gradient + gold-deep ink
-            // on dark; a flat blue accent + white ink on light (so light selection matches the blue
-            // chrome, not gold). Unselected stays clear with tertiary text; disabled dims further.
             val pillShape = RoundedCornerShape(50)
-            val pillBg = if (selected) {
-                if (Palette.isLight) Modifier.background(Palette.accent, pillShape)
-                else Modifier.background(Brush.linearGradient(*Palette.goldGradient.toTypedArray()), pillShape)
-            } else {
-                Modifier
-            }
+            val pillBg = if (selected) Modifier.background(Palette.textPrimary, pillShape) else Modifier
             Box(
                 modifier = Modifier
                     // Fill the track height so the pill's inset is equal top/bottom/left/right.
@@ -710,10 +666,9 @@ fun <T> SegmentedPillControl(
                     maxLines = if (adaptsToAvailableWidth) 1 else Int.MAX_VALUE,
                     overflow = if (adaptsToAvailableWidth) TextOverflow.Ellipsis else TextOverflow.Clip,
                     color = when {
-                        selected && Palette.isLight -> androidx.compose.ui.graphics.Color.White
-                        selected -> Palette.goldDeepText
+                        selected -> Palette.surfaceBase
                         !itemEnabled -> Palette.textTertiary.copy(alpha = 0.45f)
-                        else -> Palette.textTertiary
+                        else -> Palette.textSecondary
                     },
                 )
             }
@@ -1258,6 +1213,28 @@ fun ScenicHeroBackground(
     }
 }
 
+// MARK: - Back
+
+/** What the header's back arrow does, or null where there is nothing to go back to (the bottom-bar tabs and
+ *  full-screen dialogs, which carry their own close button). AppRoot provides it per destination. */
+val LocalNavigateBack = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The back arrow both scaffolds put before the title. Pulled left so the glyph, not its touch target,
+ *  lines up with the content below. */
+@Composable
+internal fun BackButton(onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(
+        onClick = onClick,
+        modifier = Modifier.offset(x = -Metrics.space12).size(Metrics.iconButton),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = uiString(R.string.l10n_onboarding_screen_back_b52b36b7),
+            tint = Palette.textPrimary,
+        )
+    }
+}
+
 // MARK: - ScreenScaffold (ported from Strand/Screens/ScreenScaffold.swift)
 //
 // Standard scrollable screen container: a title + optional subtitle header over the
@@ -1268,11 +1245,11 @@ fun ScreenScaffold(
     title: String?,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
-    // Top inset above the content. Defaults to the standard 28dp screen padding; a screen that
+    // Top inset above the content. Defaults to the standard screen padding; a screen that
     // supplies its own compact header (Today, title = null) can pass a smaller value to tighten the
     // gap above its first element — Compose forbids negative padding, so this is how iOS's
     // `.padding(top: -16)` tightening is expressed.
-    topPadding: Dp = 28.dp,
+    topPadding: Dp = Metrics.screenPadding,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     // Optional full-bleed view drawn behind the scroll content at the TOP of the screen (e.g. Today's
@@ -1308,10 +1285,10 @@ fun ScreenScaffold(
                 // backdrop paints behind and around the glass, while the scrolling content still stops
                 // clear of the bar. Zero when the overlay is off, so the slot layout is untouched.
                 .padding(
-                    start = 28.dp,
-                    end = 28.dp,
+                    start = Metrics.screenPadding,
+                    end = Metrics.screenPadding,
                     top = topPadding,
-                    bottom = 28.dp + BottomBarStyleStore.barHeightForContent(),
+                    bottom = Metrics.sectionGap + BottomBarStyleStore.barHeightForContent(),
                 ),
             // #765: one shared inter-card spacing token (was a bare `20.dp`), so the eager + lazy scaffolds
             // and every screen through them keep the SAME uniform gap between top-level cards.
@@ -1324,10 +1301,13 @@ fun ScreenScaffold(
             // screen can supply its own custom header in `content` (iOS Today's compact top bar) — mirroring
             // the iOS ScreenScaffold which only renders the header `if title != nil || subtitle != nil`.
             if (title != null || subtitle != null) {
+                val navigateBack = LocalNavigateBack.current
                 Row(verticalAlignment = Alignment.Top) {
                     if (leading != null) {
                         leading()
                         Spacer(Modifier.width(12.dp))
+                    } else if (navigateBack != null) {
+                        BackButton(navigateBack)
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -1409,7 +1389,7 @@ fun LazyScreenScaffold(
     // Mirrors ScreenScaffold: a screen with a scene-backed header (Today-style) can tighten the gap
     // above its first row, and supply leading/trailing header actions + a screen-level scene backdrop.
     // All defaulted, so the existing flat callers (Intelligence) are byte-for-byte untouched.
-    topPadding: Dp = 28.dp,
+    topPadding: Dp = Metrics.screenPadding,
     // The inter-row vertical spacing between top-level items. Defaults to the shared `screenRowSpacing`
     // (20dp) so every existing caller is byte-for-byte untouched; the liquid Today passes a tighter value
     // to match the iOS Today's compact `VStack(spacing: 12)` section rhythm (the maintainer's "iOS is
@@ -1437,10 +1417,13 @@ fun LazyScreenScaffold(
     val header: (@Composable () -> Unit)? =
         if (title != null || subtitle != null || leading != null || trailing != null) {
             {
+                val navigateBack = LocalNavigateBack.current
                 Row(verticalAlignment = Alignment.Top) {
                     if (leading != null) {
                         leading()
                         Spacer(Modifier.width(12.dp))
+                    } else if (navigateBack != null) {
+                        BackButton(navigateBack)
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -1461,7 +1444,7 @@ fun LazyScreenScaffold(
         }
 
     // The lazy list itself. Its background + the contentPadding differ by path so the scene-backed list
-    // is transparent (scene shows through) while keeping the SAME 28dp screen inset + shared row spacing as
+    // is transparent (scene shows through) while keeping the SAME screen inset + shared row spacing as
     // the eager ScreenScaffold. The top inset honours [topPadding] (so a custom-header screen can tighten
     // the gap above the first row, exactly like ScreenScaffold's `padding(top = topPadding)`).
     val listModifier: Modifier =
@@ -1474,7 +1457,12 @@ fun LazyScreenScaffold(
         LazyColumn(
             modifier = listModifier,
             state = listState,
-            contentPadding = PaddingValues(start = 28.dp, top = topPadding, end = 28.dp, bottom = 28.dp),
+            // The bottom clears the bar when it floats over the content, as in ScreenScaffold; without it the
+            // last row of every lazy screen ended underneath the bar.
+            contentPadding = PaddingValues(
+                start = Metrics.screenPadding, top = topPadding, end = Metrics.screenPadding,
+                bottom = Metrics.sectionGap + BottomBarStyleStore.barHeightForContent(),
+            ),
             // #765: the shared inter-card spacing token by default (Today/Explore + the eager screens share
             // one uniform card rhythm); a caller may pass a tighter [rowSpacing] (the liquid Today does, for
             // the iOS-compact section rhythm).

@@ -754,7 +754,7 @@ object NoopPrefs {
     const val KEY_BOTTOM_BAR_SCALE = "noop.bottomBarScale"
 
     /** #1836: draw the bottom bar as an overlay (glass over the screen's backdrop) instead of a reserved
-     *  Scaffold slot. Default ON (#1841), after the overlay was confirmed on a device. */
+     *  Scaffold slot. Default OFF: a solid bar in its own space never covers what you are reading. */
     const val KEY_OVERLAY_BOTTOM_BAR = "noop.overlayBottomBar"
 
     /** #1821: Clock format ("system" / "twelveHour" / "twentyFourHour"). Shares its stored vocabulary
@@ -1015,7 +1015,7 @@ object NoopPrefs {
     const val KEY_SHOW_DAY_CYCLE_BACKGROUND = "noop.showDayCycleBackground"
 
     fun showDayCycleBackground(context: Context): Boolean =
-        of(context).getBoolean(KEY_SHOW_DAY_CYCLE_BACKGROUND, true)
+        of(context).getBoolean(KEY_SHOW_DAY_CYCLE_BACKGROUND, false)
 
     fun setShowDayCycleBackground(context: Context, enabled: Boolean) {
         of(context).edit().putBoolean(KEY_SHOW_DAY_CYCLE_BACKGROUND, enabled).apply()

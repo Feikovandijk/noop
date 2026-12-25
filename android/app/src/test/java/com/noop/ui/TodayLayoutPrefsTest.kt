@@ -102,6 +102,13 @@ class TodayLayoutPrefsTest {
         assertEquals("workouts,journal", TodayLayoutPrefs.encodeHidden(hidden))
     }
 
+    /** Only someone who never opened Customise gets the default; a saved "nothing hidden" is kept. */
+    @Test
+    fun hiddenSections_defaultAppliesOnlyWhenNothingWasSaved() {
+        assertEquals(TodaySection.defaultHidden, TodayLayoutPrefs.decodeHidden(null))
+        assertEquals(emptyList<TodaySection>(), TodayLayoutPrefs.decodeHidden(""))
+    }
+
     @Test
     fun visibleOrder_filtersHiddenWithoutChangingSavedOrder() {
         val order = "heartRate,hero,yourCards,liveSession,synthesis,keyMetrics,workouts,recoveryVitals,journal"

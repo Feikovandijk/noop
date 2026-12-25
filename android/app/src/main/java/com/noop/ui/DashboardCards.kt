@@ -80,12 +80,12 @@ enum class DashboardCard(
         fun fromRaw(raw: String?): DashboardCard? = entries.firstOrNull { it.raw == raw }
 
         /**
-         * The default set when the user hasn't customised the dashboard: the original Stress / Fitness age /
-         * Vitality trio plus HRV + Resting HR (per the task's "sensible default"). Cards with no value yet
-         * simply render a dash, so the default set is safe on a fresh install. Mirrors iOS defaultSelection.
+         * The default set when the user hasn't customised the dashboard: Stress / Fitness age /
+         * Vitality. HRV and Resting HR are Key Metrics tiles on the same page already. Cards with no value yet
+         * simply render a dash, so the default set is safe on a fresh install.
          */
         val defaultSelection: List<DashboardCard> = listOf(
-            STRESS, FITNESS_AGE, VITALITY, HRV, RESTING_HR,
+            STRESS, FITNESS_AGE, VITALITY,
         )
 
         /** Canonical order used to list the disabled remainder in the editor (matches iOS allCases order). */

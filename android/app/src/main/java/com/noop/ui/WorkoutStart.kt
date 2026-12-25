@@ -58,7 +58,14 @@ import kotlinx.coroutines.delay
 fun StartWorkoutSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Sport>(WorkoutSport.default) }
+    // Most sessions repeat the last sport, so that one is already picked: open, Start.
+    var selected by remember {
+        mutableStateOf(
+            RecentSportsPrefs.recent(context).firstNotNullOfOrNull { n ->
+                WorkoutSport.all.firstOrNull { it.name.equals(n, ignoreCase = true) }
+            } ?: WorkoutSport.default,
+        )
+    }
     var gpsOn by remember(selected) { mutableStateOf(selected.isDistanceSport) }
     val filtered = WorkoutSport.all.filter { it.name.contains(query, ignoreCase = true) }
     // #297: the user's last selections, one tap away above the full catalogue. Only catalogue-resolvable
@@ -183,12 +190,14 @@ private fun StartSportRow(sp: Sport, isSelected: Boolean, onPick: () -> Unit) {
 /**
  * Start-a-workout entry for the Workouts screen (#115) — mirrors the Live screen's control so a user
  * can begin a session from either place. Shows a compact "running" banner while a workout is active
- * (the rich live card stays on Live); otherwise an action row with Start (when a strap is bonded, since
- * a live session needs the strap to stream) beside Add — or just Add when there's no strap.
+ * (the rich live card stays on Live); otherwise an action row with Start beside Add. Start never waits for
+ * the strap: some straps stream heart rate without ever reporting a bond, and a session without heart rate
+ * still has a duration, a route, and an Effort once the strap syncs. A line says when there is no heart rate.
  */
 @Composable
 fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
     val live by vm.live.collectAsStateWithLifecycle()
+    val connected = live.connected
     val activeWorkout by vm.activeWorkout.collectAsStateWithLifecycle()
     var showSportPicker by remember { mutableStateOf(false) }
     var confirmingEnd by remember { mutableStateOf(false) }
@@ -216,7 +225,7 @@ fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
                 // reads on top, the actions sit below with equal weight.
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text(uiString(R.string.l10n_workout_start_w_sport_name_uppercase_e59bc678, w.sport.name.uppercase()), style = NoopType.overline, color = Palette.statusCritical)
+                        Text(uiString(R.string.l10n_workout_start_w_sport_name_uppercase_e59bc678, w.sport.name), style = NoopType.overline, color = Palette.statusCritical)
                         // A frozen clock alone is ambiguous with a STALLED one, so say which it is. Reuses
                         // the string #1533 already localized rather than minting new copy for a tag.
                         if (w.pausedAtMs != null) {
@@ -263,7 +272,8 @@ fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
             }
             AddWorkoutButton(onAdd, Modifier.fillMaxWidth())
         }
-    } else if (live.bonded) {
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(Metrics.space8)) {
         // Start + Add as an equal-width action row (EXP-018 parity with the iOS workoutActionRow).
         // Both actions use the shared opaque button surfaces: unlike the old accent-muted/translucent
         // pair, their fills and labels keep their contrast over the full-bleed daytime scene (#1625).
@@ -280,12 +290,13 @@ fun WorkoutStartSection(vm: AppViewModel, onAdd: () -> Unit) {
             )
             AddWorkoutButton(onAdd, Modifier.weight(1f))
         }
-    } else {
-        // No strap to stream from: no live Start, but keep Add so a user with no imports can still log.
-        // PRIMARY here, unlike the pair above. There is no Start to be secondary to, and this is the
-        // only action the screen offers, so the secondary treatment would leave a wearer with no strap
-        // looking at the faintest control in the app as their sole way forward.
-        AddWorkoutButton(onAdd, Modifier.fillMaxWidth(), kind = NoopButtonKind.Primary)
+        if (!connected) {
+            Text(
+                uiString(R.string.workout_start_no_strap),
+                style = NoopType.footnote, color = Palette.textSecondary,
+            )
+        }
+        }
     }
 
     if (showSportPicker) {

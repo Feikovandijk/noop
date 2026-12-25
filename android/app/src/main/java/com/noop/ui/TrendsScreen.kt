@@ -536,7 +536,7 @@ private fun PipScoreRow(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Metrics.space8)) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = NoopType.overline,
             color = Palette.textSecondary,
         )
@@ -828,7 +828,7 @@ private fun ChangeChip(change: Double?, higherIsBetter: Boolean?, fmt: (Double) 
 }
 
 /**
- * A [LineChart] with a max/avg/min Y-axis label column and a first/mid/last date X-axis row.
+ * A [LineChart] with a max/middle/min Y-axis label column and a first/mid/last date X-axis row.
  * Shared by the hero + small-multiple trend cards so every chart gets the same axis treatment.
  * Date strings (ISO yyyy-MM-dd) are reformatted to "d MMM"; an unparseable string falls back to
  * its raw value so a non-ISO key never blanks a label.
@@ -844,7 +844,8 @@ private fun ChartWithAxes(
     headroom: Float = 0f,
 ) {
     val maxV = values.max()
-    val avgV = values.average()
+    // Halfway up the plot, where this label sits. It used to say the average, which belongs elsewhere.
+    val midV = (values.min() + maxV) / 2.0
     val minV = values.min()
     // Trend chart style (line vs bar). Read here at the single chart choke point (every trend card routes
     // through ChartWithAxes); SharedPreferences isn't reactive, but returning from Settings recomposes the
@@ -856,7 +857,7 @@ private fun ChartWithAxes(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(formatY(maxV), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
-            Text(formatY(avgV), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
+            Text(formatY(midV), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
             Text(formatY(minV), style = NoopType.footnote, color = Palette.textTertiary, maxLines = 1)
         }
         Column(
@@ -1122,16 +1123,15 @@ private fun RecoveryHistoryCard(days: List<DailyMetric>, range: TrendsRange) {
  * A glowing dot pinned to a LineChart's latest sample , the Bevel "now" end-cap (a soft halo + bright
  * core + white centre), matching Today's OverviewHRChart. Drawn as a sibling overlay so the shared
  * LineChart stays untouched; it reproduces that chart's point geometry exactly (strokePx 2.5, top/
- * bottom pad strokePx+4, finite-value min/max) so the cap sits on the curve's final point.
+ * bottom pad the chart's inset, finite-value min/max) so the cap sits on the curve's final point.
  */
 @Composable
 private fun GlowEndCap(values: List<Double>, tipColor: Color) {
     val clean = remember(values) { values.filter { it.isFinite() } }
     if (clean.size < 2) return
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val strokePx = 2.5f
-        val topPad = strokePx + 4f
-        val bottomPad = strokePx + 4f
+        val topPad = ChartKit.inset.toPx()
+        val bottomPad = topPad
         val minV = clean.min()
         val maxV = clean.max()
         val span = (maxV - minV).takeIf { it > 0.0 } ?: 1.0
@@ -1140,9 +1140,7 @@ private fun GlowEndCap(values: List<Double>, tipColor: Color) {
         val norm = ((clean.last() - minV) / span).toFloat().coerceIn(0f, 1f)
         val y = topPad + (1f - norm) * usableH
         val center = Offset(x, y)
-        drawCircle(color = tipColor.copy(alpha = 0.30f), radius = 9f, center = center)
-        drawCircle(color = tipColor.copy(alpha = 0.65f), radius = 5.5f, center = center)
-        drawCircle(color = Palette.tipCore, radius = 2.4f, center = center)
+        drawChartDot(center, tipColor)
     }
 }
 

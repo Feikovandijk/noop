@@ -1031,7 +1031,7 @@ private fun SleepAlarmsEntry(onOpenAlarms: () -> Unit) {
 @Composable
 internal fun SleepMarkCard(onMark: (SleepMarkType) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-        SectionHeader(title = uiString(R.string.l10n_sleep_screen_sleep_marks_8e9b86f0), overline = "Tap to log", trailing = "Phase 1")
+        SectionHeader(title = uiString(R.string.l10n_sleep_screen_sleep_marks_8e9b86f0), overline = "Tap to log")
         NoopCard(tint = Palette.restColor) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
@@ -2182,7 +2182,7 @@ private fun StageTimelineRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                label.uppercase(Locale.getDefault()),
+                label,
                 style = NoopType.overline,
                 color = Palette.textPrimary,
                 maxLines = 1,
@@ -2225,7 +2225,7 @@ private fun StageRowTrack(spans: List<Pair<Float, Float>>, color: Color) {
                     color = Palette.hairline,
                     start = Offset(x, h),
                     end = Offset(x + h, 0f),
-                    strokeWidth = 1f,
+                    strokeWidth = 1.dp.toPx(),
                 )
                 x += step
             }
@@ -2336,7 +2336,7 @@ private fun MotionStrip(epochs: List<Double>) {
             color = Palette.hairline,
             start = Offset(0f, h - 1f),
             end = Offset(w, h - 1f),
-            strokeWidth = 1f,
+            strokeWidth = 1.dp.toPx(),
         )
         val peak = epochs.maxOrNull()?.takeIf { it > 0.0 } ?: return@Canvas
         val n = epochs.size

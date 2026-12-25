@@ -683,7 +683,7 @@ private fun ActivityCostCard(cost: com.noop.analytics.ActivityCost) {
                     modifier = Modifier.weight(1f),
                 )
                 StatePill(
-                    if (solid) "SOLID" else "BUILDING",
+                    if (solid) "Solid" else "Building",
                     tone = if (solid) StrandTone.Positive else StrandTone.Accent,
                     showsDot = false,
                 )
@@ -1549,7 +1549,7 @@ private fun RBar(r: Double, color: Color) {
                     color = Palette.hairlineStrong,
                     start = Offset(half, 0f),
                     end = Offset(half, size.height),
-                    strokeWidth = 1f,
+                    strokeWidth = 1.dp.toPx(),
                 )
                 // Value fill from centre outward.
                 if (mag > 0f) {

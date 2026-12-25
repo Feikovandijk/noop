@@ -417,8 +417,8 @@ object Metrics {
     // and LazyScreenScaffold use this for `spacedBy(...)`, so every Today/Explore card sits on the same
     // rhythm instead of a bare `20.dp` literal repeated per scaffold (and Today no longer injects ad-hoc
     // Spacer rows that broke that rhythm). One token = uniform, consistent gaps across the screens.
-    val screenRowSpacing = 20.dp
-    val screenPadding = 24.dp
+    val screenRowSpacing = 16.dp
+    val screenPadding = 20.dp
     val tileHeight = 108.dp   // every metric tile is this tall
     val chartHeight = 220.dp
     val dialogScrollableMaxHeight = 560.dp
@@ -487,12 +487,11 @@ object NoopType {
     val body = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 15.sp)
     val subhead = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 13.sp)
     val caption = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 12.sp)
-    val footnote = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 11.sp)
+    val footnote = TextStyle(fontFamily = sans, fontWeight = FontWeight.Normal, fontSize = 12.sp)
 
-    /** Overline 11 / Bold, +1.4 tracking, ALL-CAPS at use site. */
+    /** The small label above a value: 12 / SemiBold, sentence case, no tracking. */
     val overline = TextStyle(
-        fontFamily = sans, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-        letterSpacing = 1.4.sp,
+        fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
     )
 
     /** Mono 13 — raw / log views. */
@@ -516,7 +515,7 @@ object NoopType {
     val tileValue = number(24f)
     val tileValueLarge = number(26f)
 
-    const val overlineTracking = 1.4f
+    const val overlineTracking = 0f
 }
 
 // MARK: - Material3 bridge
@@ -538,6 +537,8 @@ internal fun noopColorScheme(t: PaletteTokens, dark: Boolean): ColorScheme {
         background = t.surfaceBase,
         onBackground = t.textPrimary,
         surface = t.surfaceRaised,
+        // Material tints raised dialogs with this; ours are already the colour they should be.
+        surfaceTint = Color.Transparent,
         onSurface = t.textPrimary,
         surfaceVariant = t.surfaceOverlay,
         onSurfaceVariant = t.textSecondary,

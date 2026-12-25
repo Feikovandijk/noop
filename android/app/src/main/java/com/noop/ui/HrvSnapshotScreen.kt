@@ -86,7 +86,6 @@ import java.util.TimeZone
 fun HrvSnapshotScreen(
     viewModel: AppViewModel,
     source: SpotHrvReading.Source = SpotHrvReading.Source.UNKNOWN,
-    onClose: () -> Unit,
 ) {
     val live by viewModel.live.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -195,14 +194,6 @@ fun HrvSnapshotScreen(
                 StatePill("Strap live", tone = StrandTone.Positive)
             } else {
                 StatePill("Not connected", tone = StrandTone.Warning)
-            }
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onClose) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = uiString(R.string.l10n_hrv_snapshot_screen_close_hrv_reading_a29a99a1),
-                    tint = Palette.textTertiary,
-                )
             }
         }
         }

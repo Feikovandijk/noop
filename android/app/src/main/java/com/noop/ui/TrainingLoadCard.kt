@@ -114,8 +114,8 @@ private fun TwoLineChart(points: List<TrainingLoadEngine.Point>, modifier: Modif
             }
             return p
         }
-        drawPath(path { it.chronicLoad }, color = ctl, style = Stroke(width = 3f))
-        drawPath(path { it.acuteLoad }, color = atl, style = Stroke(width = 3f))
+        drawPath(path { it.chronicLoad }, color = ctl, style = chartStroke())
+        drawPath(path { it.acuteLoad }, color = atl, style = chartStroke())
     }
 }
 
