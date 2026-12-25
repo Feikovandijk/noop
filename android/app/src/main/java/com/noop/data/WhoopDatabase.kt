@@ -104,6 +104,16 @@ abstract class WhoopDatabase : RoomDatabase() {
         }
 
         /**
+         * [close], then run [block] before any other caller can [get] a new instance. For replacing the
+         * file: a build in the middle would see no store and [DataBackup.recoverInterruptedSwap] would
+         * undo the swap under it.
+         */
+        internal fun <T> closeThen(block: () -> T): T = synchronized(this) {
+            close()
+            block()
+        }
+
+        /**
          * v2 → v3: ADDITIVE ONLY, adds the stepSample table + dailyMetric.steps/activeKcalEst.
          * A real (non-destructive) migration so an existing user's already-offloaded raw streams are
          * PRESERVED (the strap trims acked history chunks and will not re-send them, so a destructive
@@ -1171,8 +1181,10 @@ abstract class WhoopDatabase : RoomDatabase() {
             MIGRATION_41_42,
         )
 
-        private fun build(appContext: Context): WhoopDatabase =
-            Room.databaseBuilder(appContext, WhoopDatabase::class.java, DB_NAME)
+        private fun build(appContext: Context): WhoopDatabase {
+            // A restore killed mid-swap leaves the old store set aside and nothing at the live path.
+            DataBackup.recoverInterruptedSwap(appContext.getDatabasePath(DB_NAME))
+            return Room.databaseBuilder(appContext, WhoopDatabase::class.java, DB_NAME)
                 // #1014: replace ONLY the corruption handling of the default open-helper. The
                 // platform default silently DELETES a corrupt database file (non-resendable strap
                 // history gone without a trace); this factory logs + preserves the file instead.
@@ -1201,5 +1213,6 @@ abstract class WhoopDatabase : RoomDatabase() {
                     }
                 })
                 .build()
+        }
     }
 }

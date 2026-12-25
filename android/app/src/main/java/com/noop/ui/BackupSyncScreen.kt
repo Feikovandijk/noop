@@ -84,9 +84,11 @@ fun BackupSyncScreen() {
     var snapshots by remember { mutableStateOf<List<BackupSync.SnapshotDoc>>(emptyList()) }
     var showSnapshotPicker by remember { mutableStateOf(false) }
     var pendingRestore by remember { mutableStateOf<Pair<String, Uri>?>(null) }
+    // #1807: a restore refused ONLY for size, held with its uri so confirming retries the SAME file.
+    var oversizeRestore by remember { mutableStateOf<Pair<Uri, String>?>(null) }
 
     // Runs the actual destructive restore for a chosen backup Uri, off the main thread.
-    fun runRestore(uri: Uri) {
+    fun runRestore(uri: Uri, allowOversize: Boolean = false) {
         busy = true
         scope.launch {
             // Clear in a `finally` so it clears on ANY exit — the twin of the Apple `defer` in
@@ -99,7 +101,9 @@ fun BackupSyncScreen() {
             // the wanted behaviour — the screen stays disabled through the restart rather than briefly
             // accepting taps against a database that has already been swapped underneath it.
             try {
-                val r = withContext(Dispatchers.IO) { DataBackup.importFrom(context, uri) }
+                val r = withContext(Dispatchers.IO) {
+                    DataBackup.importFrom(context, uri, allowOversize)
+                }
                 when (r) {
                     is DataBackup.ImportResult.NeedsRestart -> {
                         // #57: the restore CLOSED and swapped the database file. The long-lived WhoopRepository +
@@ -123,11 +127,8 @@ fun BackupSyncScreen() {
                         }
                     }
                     is DataBackup.ImportResult.Failed -> backupFailure = r.message
-                    // #1807: recoverable, but not from here — this screen restores a folder snapshot
-                    // directly and has no confirm step to hang the override on. Settings → Backup & restore
-                    // → Import does, and shows the same sentence with a way through. Which is the reason
-                    // it has to be READABLE here: the dialog is where the reader learns where to go.
-                    is DataBackup.ImportResult.TooLarge -> backupFailure = r.message
+                    // #1807: recoverable, so ask rather than refuse, exactly as Settings → Import does.
+                    is DataBackup.ImportResult.TooLarge -> oversizeRestore = uri to r.message
                 }
             } finally {
                 busy = false
@@ -486,6 +487,28 @@ fun BackupSyncScreen() {
             },
             dismissButton = {
                 TextButton(onClick = { pendingRestore = null }) {
+                    Text(uiString(R.string.l10n_backup_sync_screen_cancel_77dfd213), style = NoopType.body, color = Palette.textSecondary)
+                }
+            },
+        )
+    }
+
+    // #1807: the message and both buttons reuse existing copy, so this adds nothing to translate.
+    oversizeRestore?.let { (uri, message) ->
+        AlertDialog(
+            onDismissRequest = { oversizeRestore = null },
+            containerColor = Palette.surfaceOverlay,
+            text = { Text(message, style = NoopType.subhead, color = Palette.textSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    oversizeRestore = null
+                    runRestore(uri, allowOversize = true)
+                }) {
+                    Text(uiString(R.string.l10n_backup_sync_screen_restore_3cbe6d6b), style = NoopType.body, color = Palette.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { oversizeRestore = null }) {
                     Text(uiString(R.string.l10n_backup_sync_screen_cancel_77dfd213), style = NoopType.body, color = Palette.textSecondary)
                 }
             },

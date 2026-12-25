@@ -421,7 +421,10 @@ object DataBackup {
         } catch (e: IOException) {
             tempSqlite.delete()
             tempSettings.delete()
-            return ImportResult.Failed("Could not read the chosen file: ${e.message}")
+            return ImportResult.Failed(
+                if (isOutOfSpace(e)) OUT_OF_SPACE_MESSAGE
+                else "Could not read the chosen file: ${e.message}"
+            )
         }
 
         // 3. Validate the extracted file is a real SQLite database (magic-byte check).
@@ -480,69 +483,44 @@ object DataBackup {
         }
 
         val dbFile = appContext.getDatabasePath(WhoopDatabase.DB_NAME)
-        val walFile = File(dbFile.path + "-wal")
-        val shmFile = File(dbFile.path + "-shm")
-        val rollbackFile = File(dbFile.path + ".import-bak")
 
-        // 4. Close the live Room singleton so the file handles are released.
-        WhoopDatabase.close()
+        val hadPrevious = dbFile.exists()
 
-        // 5. Snapshot the current db so a failed copy can be rolled back.
-        try {
-            rollbackFile.delete()
-            if (dbFile.exists()) dbFile.copyTo(rollbackFile, overwrite = true)
-        } catch (e: IOException) {
-            tempSqlite.delete()
-            tempSettings.delete()
-            return ImportResult.Failed("Could not back up the current data: ${e.message}")
+        // 4. Close the live Room singleton so the file handles are released, and keep it closed until
+        //    the swap is done.
+        // 5/6. Put the staged database in place by RENAMING, keeping the old one until the new one is
+        //      in. Copying needed room for the staged file, a snapshot of the live store and the new
+        //      live file at once, which a multi-gigabyte library does not have on most phones.
+        // 6b.  #1014: the swap re-verifies the landed file only where it had to be copied. A rename
+        //      leaves the bytes 3c already checked exactly where they were, so there is nothing to tear.
+        val swap = WhoopDatabase.closeThen {
+            swapInDatabase(tempSqlite, dbFile, ::sqliteQuickCheckFailure)
         }
-
-        // 6. Overwrite the db file with the extracted backup, then drop the stale sidecars.
-        try {
-            dbFile.parentFile?.mkdirs()
-            tempSqlite.copyTo(dbFile, overwrite = true)
-            walFile.delete()
-            shmFile.delete()
-        } catch (e: IOException) {
-            runCatching { if (rollbackFile.exists()) rollbackFile.copyTo(dbFile, overwrite = true) }
-            rollbackFile.delete()
-            tempSqlite.delete()
-            tempSettings.delete()
-            return ImportResult.Failed("Import failed, your data is unchanged: ${e.message}")
-        }
-
-        // 6b. #1014 defence-in-depth, post-swap: re-verify the file that actually LANDED at the live
-        //     path with a second read-only quick_check. The staged file was verified in 3c, but the
-        //     copy itself can tear — disk-full mid-copy, a dying flash chip, the process killed at
-        //     the wrong instant — and the next launch would meet a corrupt store (which, before the
-        //     CorruptionPreservingOpenHelperFactory below, the platform would then silently DELETE).
-        //     On failure, roll back to the `.import-bak` snapshot automatically and say so.
-        sqliteQuickCheckFailure(dbFile)?.let { complaint ->
-            tempSqlite.delete()
-            tempSettings.delete()
-            walFile.delete()
-            shmFile.delete()
-            val message: String
-            if (rollbackFile.exists()) {
-                if (runCatching { rollbackFile.copyTo(dbFile, overwrite = true) }.isSuccess) {
-                    rollbackFile.delete()
-                    message = "The backup failed its integrity check after the copy. Your previous " +
-                        "data was rolled back automatically and is unchanged. " +
-                        "(SQLite: ${readableComplaint(complaint)})"
-                } else {
-                    // The roll-back copy itself failed: KEEP the snapshot on disk — it is now the
-                    // only good copy of the user's data — and tell the user exactly where it is.
-                    message = "The backup failed its integrity check after the copy, and rolling " +
-                        "back also failed. Your previous data is preserved at ${rollbackFile.name} " +
-                        "next to the app's database. (SQLite: ${readableComplaint(complaint)})"
-                }
-            } else {
-                // Fresh install: nothing existed before the import, so removing the damaged file
-                // returns to the exact pre-import (empty) state.
-                dbFile.delete()
-                message = "The backup failed its integrity check after the copy. There was no " +
-                    "previous data to roll back. (SQLite: ${readableComplaint(complaint)})"
+        val message = when (swap) {
+            SwapResult.Installed -> null
+            is SwapResult.IoFailed -> when {
+                !swap.previousDataIntact ->
+                    "Import failed, and rolling back also failed. Your previous data is preserved at " +
+                        "${rollbackFileFor(dbFile).name} next to the app's database. (${swap.cause.message})"
+                isOutOfSpace(swap.cause) -> OUT_OF_SPACE_MESSAGE
+                else -> "Import failed, your data is unchanged: ${swap.cause.message}"
             }
+            is SwapResult.CheckFailed -> if (!hadPrevious) {
+                "The backup failed its integrity check after the copy. There was no " +
+                    "previous data to roll back. (SQLite: ${readableComplaint(swap.complaint)})"
+            } else if (swap.previousDataIntact) {
+                "The backup failed its integrity check after the copy. Your previous " +
+                    "data was rolled back automatically and is unchanged. " +
+                    "(SQLite: ${readableComplaint(swap.complaint)})"
+            } else {
+                "The backup failed its integrity check after the copy, and rolling " +
+                    "back also failed. Your previous data is preserved at ${rollbackFileFor(dbFile).name} " +
+                    "next to the app's database. (SQLite: ${readableComplaint(swap.complaint)})"
+            }
+        }
+        if (message != null) {
+            tempSqlite.delete()
+            tempSettings.delete()
             return ImportResult.Failed(message)
         }
 
@@ -558,8 +536,6 @@ object DataBackup {
             tempSettings.delete()
         }
 
-        rollbackFile.delete()
-        tempSqlite.delete()
         // #57 debug: record when a restore swapped the DB, so the export can correlate a restore with a
         // subsequent write stall (a restore that wasn't followed by a restart is exactly the #57 failure).
         runCatching {
@@ -568,6 +544,123 @@ object DataBackup {
         }
         return ImportResult.NeedsRestart
     }
+
+    // ── Database swap (pure file layer, unit-tested under real file I/O) ─────────────────
+
+    /** Outcome of [swapInDatabase]. `previousDataIntact` is false only when undoing the swap failed too,
+     *  in which case the old store is still on disk at [rollbackFileFor]. */
+    internal sealed interface SwapResult {
+        data object Installed : SwapResult
+        data class IoFailed(val cause: IOException, val previousDataIntact: Boolean) : SwapResult
+        data class CheckFailed(val complaint: String, val previousDataIntact: Boolean) : SwapResult
+    }
+
+    internal fun rollbackFileFor(live: File): File = File(live.path + ".import-bak")
+
+    private fun walOf(db: File) = File(db.path + "-wal")
+    private fun shmOf(db: File) = File(db.path + "-shm")
+
+    /**
+     * Replace [live] with [staged], undoing it if anything goes wrong. [live] must be closed.
+     *
+     * The old store is moved aside together with its `-wal`, so a rollback returns exactly what was
+     * there and the restored file can never have the old store's write-ahead log applied to it.
+     *
+     * [move] returns true for a rename and false for a copy; [verify] (null = healthy) runs only after
+     * a copy. A kill between the two moves leaves no [live] at all, which [recoverInterruptedSwap]
+     * undoes at the next open.
+     */
+    internal fun swapInDatabase(
+        staged: File,
+        live: File,
+        verify: (File) -> String?,
+        move: (File, File) -> Boolean = ::moveFile,
+    ): SwapResult {
+        val rollback = rollbackFileFor(live)
+        // Before clearing old leftovers below: one from an interrupted swap may be the only copy.
+        recoverInterruptedSwap(live)
+        val hadLive = live.exists()
+
+        fun undo(): Boolean = runCatching {
+            // Nothing was moved aside: either there was no store, or it is still at its own path.
+            if (rollback.exists()) {
+                live.delete()
+                // The log first: a kill here must not leave a live store without it.
+                if (walOf(rollback).exists()) move(walOf(rollback), walOf(live))
+                move(rollback, live)
+            } else if (!hadLive) {
+                live.delete()
+            }
+            Unit
+        }.isSuccess
+
+        return try {
+            live.parentFile?.mkdirs()
+            rollback.delete()
+            walOf(rollback).delete()
+            if (hadLive) {
+                move(live, rollback)
+                if (walOf(live).exists()) move(walOf(live), walOf(rollback))
+            } else {
+                walOf(live).delete()
+            }
+            shmOf(live).delete()
+
+            val renamed = move(staged, live)
+            val complaint = if (renamed) null else verify(live)
+            if (complaint == null) {
+                rollback.delete()
+                walOf(rollback).delete()
+                SwapResult.Installed
+            } else {
+                walOf(live).delete()
+                shmOf(live).delete()
+                SwapResult.CheckFailed(complaint, previousDataIntact = undo())
+            }
+        } catch (e: IOException) {
+            SwapResult.IoFailed(e, previousDataIntact = undo())
+        }
+    }
+
+    /**
+     * Put the old store back if the process was killed inside [swapInDatabase] while no live file
+     * existed. Called before Room opens, which would otherwise create an empty store over the gap.
+     */
+    internal fun recoverInterruptedSwap(live: File) {
+        val rollback = rollbackFileFor(live)
+        if (live.exists() || !rollback.exists()) return
+        if (walOf(rollback).exists()) walOf(rollback).renameTo(walOf(live))
+        rollback.renameTo(live)
+    }
+
+    /**
+     * Move [from] onto [to]: a rename (returns true), or copy-then-delete where the two are on
+     * different filesystems (returns false). A failed copy leaves [from] in place and no partial [to].
+     */
+    @Throws(IOException::class)
+    internal fun moveFile(from: File, to: File): Boolean {
+        if (from.renameTo(to)) return true
+        try {
+            from.copyTo(to, overwrite = true)
+        } catch (e: IOException) {
+            to.delete()
+            throw e
+        }
+        from.delete()
+        return false
+    }
+
+    /** Whether [e] is the device running out of storage. Android reports it only in the message text. */
+    internal fun isOutOfSpace(e: IOException): Boolean =
+        generateSequence<Throwable>(e) { it.cause }.take(5).any {
+            val m = it.message.orEmpty()
+            m.contains("ENOSPC") || m.contains("No space left", ignoreCase = true)
+        }
+
+    private const val OUT_OF_SPACE_MESSAGE =
+        "There isn't enough free storage on this device to unpack the backup, so nothing was restored. " +
+            "Your current data is untouched. A backup unpacks to several times its file size. " +
+            "Free up some space and try again."
 
     // ── Container staging (pure file/stream layer, unit-tested under real file I/O) ──────
 
@@ -598,7 +691,9 @@ object DataBackup {
         allowOversize: Boolean = false,
     ): StageResult {
         if (input == null) return StageResult.CANNOT_OPEN
-        input.use { stream ->
+        // Buffered: ZipInputStream reads 512 bytes at a time, and each unbuffered read here is a call
+        // into the document provider's descriptor, over a million of them for a 580 MB archive.
+        input.buffered(COPY_BUFFER_BYTES).use { stream ->
             when {
                 header.startsWith(ZIP_MAGIC) -> {
                     var foundDb = false
@@ -663,8 +758,10 @@ object DataBackup {
     internal fun sqliteCap(allowOversize: Boolean): Long =
         if (allowOversize) Long.MAX_VALUE else MAX_BACKUP_SQLITE_BYTES
 
+    private const val COPY_BUFFER_BYTES = 64 * 1024
+
     private fun copyBounded(input: java.io.InputStream, out: java.io.OutputStream, cap: Long): Boolean {
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
         var total = 0L
         while (true) {
             val read = input.read(buffer)
