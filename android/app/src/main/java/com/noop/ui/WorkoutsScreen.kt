@@ -1522,7 +1522,7 @@ internal fun WorkoutDetailSheet(vm: AppViewModel, row: WorkoutRow, onDismiss: ()
                 Row(modifier = Modifier.fillMaxWidth().padding(start = Metrics.chartAxisLabelWidth + Metrics.space6)) {
                     Text(timeLabel(hrTimes.first()), modifier = Modifier.weight(1f), style = NoopType.footnote,
                         color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(uiString(R.string.coach_morning_brief_time), modifier = Modifier.weight(1f),
+                    Text(uiString(R.string.workout_chart_time), modifier = Modifier.weight(1f),
                         style = NoopType.footnote, color = Palette.textSecondary, textAlign = TextAlign.Center)
                     Text(timeLabel(hrTimes.last()), modifier = Modifier.weight(1f), style = NoopType.footnote,
                         color = Palette.textTertiary, textAlign = TextAlign.End, maxLines = 1,

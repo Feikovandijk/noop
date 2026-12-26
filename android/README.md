@@ -4,7 +4,7 @@ An **offline WHOOP companion** for Android. NOOP connects directly to a WHOOP 4.
 (and WHOOP 5.0) strap over Bluetooth Low Energy, reads heart rate, R-R intervals,
 battery, and sensor data, and stores everything **locally** on the device. There is
 no NOOP account, hosted server, or telemetry. Network access exists only for explicit,
-default-off features such as the AI Coach and Experimental one-way push to an endpoint
+default-off features such as Experimental one-way push to an endpoint
 the user owns.
 
 This is an independent Kotlin / Jetpack Compose reimplementation of the macOS/iOS
@@ -196,10 +196,10 @@ install side-by-side.
 ## Permissions & why
 
 NOOP requests the platform permissions its local features need. `INTERNET` supports only
-explicit, default-off network features (the AI Coach and Experimental self-hosted push):
+explicit, default-off network features (currently Experimental self-hosted push):
 
-- **`INTERNET`** — lets those opt-in clients reach the endpoint the user selected. It is an
-  install-time capability, not evidence of background telemetry; neither feature runs until
+- **`INTERNET`** — lets that opt-in client reach the endpoint the user selected. It is an
+  install-time capability, not evidence of background telemetry; it does nothing until
   configured.
 
 - **`BLUETOOTH_SCAN`** (`neverForLocation`) + **`BLUETOOTH_CONNECT`** — Android 12+ (API 31+)
@@ -250,7 +250,7 @@ phone **and** a WHOOP strap.
 - [ ] `./gradlew assembleFullDebug` compiles with no errors.
 - [ ] App installs and launches to the main screen without crashing.
 - [ ] Dark NOOP theme renders (surfaceBase `#060A08`, accent `#18C98B`); no white flash on launch.
-- [ ] Navigation between the main tabs works (Today / Sleep / Trends / Coach / Settings, etc.).
+- [ ] Navigation between the main tabs works (Today / Trends / Sleep / Workouts / More).
 - [ ] Runtime BLE permission prompt appears on first launch (Android 12+) and is handled.
 
 **On real hardware (phone + WHOOP strap):**
@@ -268,7 +268,7 @@ phone **and** a WHOOP strap.
 
 **Privacy sanity check:**
 
-- [ ] With AI Coach and self-hosted push unconfigured, confirm no HTTP request is made during
+- [ ] With self-hosted push unconfigured, confirm no HTTP request is made during
       launch, BLE collection, offload, analytics, or normal navigation.
 
 ---

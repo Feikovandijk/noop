@@ -642,6 +642,8 @@ data class AppleStepHour(
  * Fields are declared in the SAME order as the Swift GRDB schema (id, role, text, provider,
  * createdAt, orderIndex) so the migration's CREATE TABLE column order matches Room's generated shape.
  */
+// Android no longer has the Coach, so nothing here reads or writes this table. It stays in the schema so
+// existing databases and backups, including ones from iOS and macOS, still open.
 @Entity(tableName = "coachMessage")
 data class CoachMessageRow(
     @PrimaryKey val id: String,

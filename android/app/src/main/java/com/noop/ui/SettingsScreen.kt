@@ -39,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BatteryStd
@@ -716,7 +715,6 @@ fun SettingsScreen(
     var stressCheckIn by remember { mutableStateOf(BiofeedbackPrefs.checkInEnabled(context)) }
     var stressAutoNudge by remember { mutableStateOf(BiofeedbackPrefs.autoNudge(context)) }
     var rhythmEnabled by remember { mutableStateOf(RhythmConsent.isEnabled(context)) }
-    var coachSignals by remember { mutableStateOf(NoopPrefs.coachSignals(context)) }
     var autoDetectWorkouts by remember { mutableStateOf(NoopPrefs.autoDetectWorkouts(context)) }
     var journalReminder by remember { mutableStateOf(NoopPrefs.journalReminderEnabled(context)) }
     // Keep the screen on during a manual workout recording (#703), default OFF. The live-workout
@@ -3294,35 +3292,6 @@ fun SettingsScreen(
             }
         }
 
-        // --- AI Coach ---
-        SettingsCard(
-            icon = Icons.Filled.AutoAwesome,
-            title = uiString(R.string.l10n_settings_screen_ai_coach_130c3eab),
-            blurb = uiString(R.string.settings_coach_detail),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Coach's master switch. Off disables the AI itself, takes the Today launcher card with it, and
-                // cancels the daily brief (which otherwise keeps calling a provider from the background). The
-                // saved provider key is kept, so this is a flip and not a re-setup.
-                SettingsFormRow(label = uiString(R.string.l10n_settings_screen_ai_coach_130c3eab)) {
-                    Switch(
-                        checked = BottomBarStyleStore.coachEnabled,
-                        onCheckedChange = { BottomBarStyleStore.setCoachEnabled(context, it) },
-                    )
-                }
-                SettingsRowDivider()
-                SettingsToggleRow(
-                    title = uiString(R.string.l10n_settings_screen_share_on_device_signals_with_the_b3fd747e),
-                    detail = "When the opt-in Coach is set up with your own key, also include a short summary of your strongest on-device patterns and Lab Book markers in its context. Summary only; no raw data leaves your phone. Requires the Coach's own data consent first.",
-                    checked = coachSignals,
-                    onCheckedChange = {
-                        coachSignals = it
-                        NoopPrefs.setCoachSignals(context, it)
-                    },
-                )
-            }
-        }
-
         // --- How scores are calculated ---
         // These change the numbers, so they are not in with the Diagnostics export, where they used to be.
         SettingsCard(
@@ -3804,7 +3773,7 @@ fun SettingsScreen(
 
                 // Check for updates — a single, user-initiated call to the project's public releases API (GitHub)
                 // when the button is tapped. No background polling, no auto-update; nothing about you
-                // is sent. Android already holds INTERNET (for the opt-in Coach), so this adds nothing.
+                // is sent. Android already holds INTERNET (for the opt-in self-hosted push), so this adds nothing.
                 var updChecking by remember { mutableStateOf(false) }
                 var updResult by remember { mutableStateOf<UpdateCheck.Result?>(null) }
                 // #1659: the automatic half. A sideloaded build has no store to update it, so noticing a

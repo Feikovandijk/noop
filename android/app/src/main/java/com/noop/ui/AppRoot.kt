@@ -157,11 +157,6 @@ internal enum class Destination(
     Trends("trends", R.string.nav_trends, Icons.AutoMirrored.Filled.TrendingUp),
 
     // Group: Insight
-    Coach("coach", R.string.nav_coach, Icons.Filled.AutoAwesome),
-    // Coach settings (#2243), reached ONLY from the strip on the Coach page, so like [CoupledView]
-    // it is deliberately absent from every [DrawerGroup]: the drawer groups mirror the iOS More list
-    // one-for-one, and the iOS twin hangs off Coach in the same way.
-    CoachSettings("coach_settings", R.string.coach_settings, Icons.Filled.Tune),
     InsightsHub("insights_hub", R.string.nav_insights_hub, Icons.Filled.Insights),
     Insights("insights", R.string.nav_insights, Icons.Filled.Insights),
     Explore("explore", R.string.nav_explore, Icons.Filled.Explore),
@@ -230,7 +225,7 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
         Destination.Breathe, Destination.Intervals, Destination.LabBook, Destination.Rhythm,
     )),
     DrawerGroup(R.string.more_group_insights, listOf(
-        Destination.Coach, Destination.Insights, Destination.InsightsHub, Destination.Intelligence,
+        Destination.Insights, Destination.InsightsHub, Destination.Intelligence,
         Destination.Explore, Destination.Compare,
     )),
     DrawerGroup(R.string.more_group_app, listOf(
@@ -242,11 +237,6 @@ internal val drawerGroups: List<DrawerGroup> = listOf(
         Destination.NoopLimitations,
     )),
 )
-
-/** The groups to draw: Coach is only listed while its master switch is on. */
-internal fun drawerGroupsFor(coachEnabled: Boolean): List<DrawerGroup> =
-    if (coachEnabled) drawerGroups
-    else drawerGroups.map { g -> g.copy(items = g.items - Destination.Coach) }
 
 /**
  * #1839: should the overlay bar be hidden right now?
@@ -398,47 +388,10 @@ object BottomBarStyleStore {
             .putBoolean(NoopPrefs.KEY_BOTTOM_BAR_AUTO_HIDE, value).apply()
     }
 
-    /**
-     * Whether the AI Coach is offered at all. Default ON, so every existing install is unchanged.
-     *
-     * Lives here rather than being read straight from prefs at the call site because the bar has to
-     * RECOMPOSE when it flips: a plain `NoopPrefs.coachEnabled(ctx)` read inside the bar would be a
-     * snapshot taken once, and the tab would not appear or vanish until the next process start.
-     */
-    var coachEnabled by mutableStateOf(true)
-        private set
-
-    /**
-     * Flip the Coach master switch.
-     *
-     * Cancels the daily brief here rather than leaving each surface to notice, because the brief is the
-     * one Coach surface that runs with no UI attached: it is a separate default-off feature with its own
-     * `enabled` flag that calls a provider from the background and posts a notification. Hiding the tab
-     * alone would leave a wearer who had switched briefs on still getting AI output from a feature they
-     * had just turned off.
-     *
-     * Called in BOTH directions. `reschedule` already reads the master switch first and the brief's own
-     * flag second, so off cancels the work and clears the widget, and on re-arms it only if the wearer
-     * had briefs switched on. Doing this on the flip rather than leaving it to the next app start (where
-     * MainActivity reschedules anyway) keeps the brief's own settings row honest: it would otherwise read
-     * ON while nothing was scheduled, until something happened to relaunch the app.
-     */
-    fun setCoachEnabled(ctx: Context, value: Boolean) {
-        coachEnabled = value
-        val app = ctx.applicationContext
-        NoopPrefs.setCoachEnabled(app, value)
-        // Routed through `reschedule` rather than `cancel`, because cancelling the work is only half of
-        // switching the brief off: the widget keeps displaying the LAST generated brief, which is AI output
-        // still on the wearer's home screen after they turned the AI off. `reschedule` sees the master
-        // switch and does the right thing in both directions, so this is unconditional.
-        CoachBriefScheduler.reschedule(app)
-    }
-
     fun load(ctx: Context) {
         val prefs = NoopPrefs.of(ctx.applicationContext)
         overlay = prefs.getBoolean(NoopPrefs.KEY_OVERLAY_BOTTOM_BAR, false)
         autoHide = prefs.getBoolean(NoopPrefs.KEY_BOTTOM_BAR_AUTO_HIDE, true)
-        coachEnabled = NoopPrefs.coachEnabled(ctx.applicationContext)
         // Both are read through the same clamps the setters use, so a hand-edited or downgraded pref
         // cannot put the bar in a state the UI has no way to leave.
         opacityStep = prefs.getInt(NoopPrefs.KEY_BOTTOM_BAR_OPACITY_STEP, DEFAULT_OPACITY_STEP)
@@ -618,9 +571,6 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onOpenSleep = { nav.open(Destination.Sleep.route) },
                         // Optional Coupled view card (task #43): a normal push so back returns to Today.
                         onOpenCoupled = { nav.open(Destination.CoupledView.route) },
-                        // #1862: the Coach launcher hands off here. Without this the sheet's buttons
-                        // would fall back to the parameter's no-op default and silently do nothing.
-                        onOpenCoach = { nav.open(Destination.Coach.route) },
                         // The "workout in progress" indicator: raise the one-shot the Live screen consumes to
                         // re-open the in-exercise overlay, then route to Live. One tap from Today (iOS parity).
                         onOpenActiveWorkout = {
@@ -657,23 +607,6 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                 }
                 composable(Destination.Intervals.route) { IntervalsScreen(viewModel) }
                 composable(Destination.Breathe.route) { BreatheScreen(viewModel) }
-                composable(Destination.Coach.route) {
-                    // A normal push, so Back returns to the conversation (#2243).
-                    CoachScreen(onOpenSettings = { nav.open(Destination.CoachSettings.route) })
-                }
-                composable(Destination.CoachSettings.route) {
-                    // The SAME CoachViewModel the conversation is using, not a fresh one.
-                    // `viewModel()` resolves against LocalViewModelStoreOwner, which under
-                    // Navigation Compose is the NavBackStackEntry, so the default would hand this
-                    // destination its own instance. CoachViewModel keeps consent in memory
-                    // (`_consent`, seeded once at construction) and `send` passes that value to
-                    // `chatStream`, so a revoke made against a second instance would persist to
-                    // storage and still leave the conversation sending on the old one until its
-                    // entry was destroyed. Coach is always below this on the back stack: this
-                    // destination is reachable only from the strip on that screen.
-                    val coachEntry = remember(it) { nav.getBackStackEntry(Destination.Coach.route) }
-                    CoachSettingsScreen(vm = viewModel(coachEntry))
-                }
                 composable(Destination.Explore.route) { TrendsExploreScreen(viewModel) }
                 composable(Destination.Automations.route) { AutomationsScreen(viewModel) }
                 composable(Destination.SmartAlarm.route) { SmartAlarmScreen(viewModel) }
@@ -969,7 +902,7 @@ private fun MoreScreen(onNavigate: (String) -> Unit) {
         // Sky-behind-cards fills the viewport so the transparent cards reveal the sky the whole way down.
         fullBleedBackground = screenBackdropFullBleed(showDayCycleBackground, skyBehindCards),
     ) {
-        drawerGroupsFor(BottomBarStyleStore.coachEnabled).forEach { group ->
+        drawerGroups.forEach { group ->
             Column(verticalArrangement = Arrangement.spacedBy(Metrics.space8)) {
                 Overline(stringResource(group.headerRes), modifier = Modifier.semantics { heading() })
                 NoopCard(padding = 0.dp) {
@@ -1027,7 +960,7 @@ private fun MoreRow(dest: Destination, onClick: () -> Unit) {
 internal data class BarTab(val dest: Destination, val icon: ImageVector, @StringRes val labelRes: Int)
 
 /** The bottom bar's tabs: Today, Trends, Sleep, Workouts, then More, which the bar appends itself. Workouts has
- *  a tab because recording one is something people do daily; Coach needs a key set up first and is in More. */
+ *  a tab because recording one is something people do daily. */
 internal val barTabs = listOf(
     BarTab(Destination.Today, Icons.Outlined.GridView, R.string.nav_today),
     BarTab(Destination.Trends, Icons.AutoMirrored.Filled.TrendingUp, R.string.nav_trends),

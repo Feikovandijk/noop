@@ -11,7 +11,7 @@ import com.noop.data.SecurePrefs
  * Backed by Jetpack Security `EncryptedSharedPreferences` - values are encrypted with a key held in
  * the Android Keystore (hardware-backed where available), so the install key is never written to disk
  * in the clear. This is the Android counterpart to storing the key in the macOS Keychain, and the same
- * pattern the AI Coach key uses ([com.noop.ai.AiKeyStore]).
+ * pattern the self-hosted push token uses ([com.noop.data.SecurePrefs]).
  *
  * The install key is the 16-byte application-layer secret the ring's challenge handshake authenticates
  * against (docs/OURA_PROTOCOL.md s3). It is injected into [OuraLiveSource] via its `authKey` closure;
